@@ -109,11 +109,14 @@
 }
 
 #define OPT_NUM 3
-#define OPT_MASK(i) ((i < 0 && i > (OPT_NUM-1)) ? 0 :(1 << i))
 
-// 1 - incremental
-// 2 - trivial
-// 3 - formats
+// OPT_MASK should be used to check which optimizations
+// are enabled. The values to be passed to OPT_MASK are integers
+// defined below.
+#define OPT_MASK(i) ((i < 0 || i > (OPT_NUM-1)) ? 0 :(1 << i))
+#define OPT_INCREMENTAL 0
+#define OPT_TRIVIAL 1
+#define OPT_FORMATS 2
 
 // LAGraph_CFL_reachability_multsrc_fast: Optimized Multiple-Source Context-Free
 // Language Reachability Matrix-Based Algorithm
@@ -147,7 +150,7 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     int32_t nonterms_count,         // The total number of non-terminal symbols in the CFG.
     const LAGraph_rule_WCNF *rules, // The rules of the CFG.
     size_t rules_count,             // The total number of rules in the CFG.
-    // int8_t opt_mask,                // Mask to set optimizations
+    const int8_t opt_mask,          // Mask to set optimizations
     char *msg                       // Message string for error reporting.
 )
 {
@@ -365,46 +368,65 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
 
         for (size_t i = 0; i < bin_rules_count; i++) {
             LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
-
-            GRB_TRY(GrB_mxm(M, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                        TSrc[bin_rule.nonterm], T[bin_rule.prod_A], GrB_NULL));
-
-            GrB_BinaryOp acc_op = t_empty_flags[bin_rule.nonterm] ? GrB_NULL : GxB_ANY_BOOL;
-            GRB_TRY(GrB_mxm(T[bin_rule.nonterm], GrB_NULL, acc_op, GxB_ANY_PAIR_BOOL,
-                        M, T[bin_rule.prod_B], GrB_NULL))
-
-            GRB_TRY(GrB_eWiseAdd(TSrc[bin_rule.prod_A], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                        TSrc[bin_rule.prod_A], TSrc[bin_rule.nonterm], GrB_NULL));
-
-            // Update source vertices matrix to find appropriate paths only
-            // M[i, j] == 1 => A[j, j] == 1
-            GRB_TRY(GrB_vxm(a, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL, ones_vec, M, GrB_NULL));
-            GRB_TRY(GrB_Matrix_diag(&A, a, 0));
-
-
-            GRB_TRY(GrB_eWiseAdd(TSrc[bin_rule.prod_B], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                TSrc[bin_rule.prod_B], A, GrB_NULL));
-
-            // #ifdef DEBUG_CFL_REACHABILITY
-            // printf("After TSrc^C = TSrc^c + A\n");
-            // printf("TSrc^C:\n");
-            // PRINT_MATRIX(TSrc[bin_rule.prod_B])
-            // #endif
-
-            // #ifdef DEBUG_CFL_REACHABILITY
-            // GxB_Matrix_iso(&iso_flag, T[bin_rule.nonterm]);
-            // printf("[TERM1 TERM2] MULTIPLY, S: %d, A: %d, B: %d, "
-            //        "I: %ld (ISO: %d)\n",
-            //        bin_rule.nonterm, bin_rule.prod_A, bin_rule.prod_B, i, iso_flag);
-            // #endif
-
-            // Check if any of the matrices changed. If not, job is done.
             GrB_Index nnz_T, nnz_TSrc_B, nnz_TSrc_C;
 
+            GrB_BinaryOp acc_op = t_empty_flags[bin_rule.nonterm] ? GrB_NULL : GxB_ANY_BOOL;
+
+            bool m_is_empty = true;
+            bool t_a_is_empty = t_empty_flags[bin_rule.nonterm];
+            bool t_b_is_empty = t_empty_flags[bin_rule.prod_A];
+            bool t_c_is_empty = t_empty_flags[bin_rule.prod_B];
+            bool t_src_a_is_empty = t_src_empty_flags[bin_rule.nonterm];
+            bool t_src_b_is_empty = t_src_empty_flags[bin_rule.prod_A];
+            bool t_src_c_is_empty = t_src_empty_flags[bin_rule.prod_B];
+
+            if (t_src_a_is_empty) {
+                continue;
+            }
+
+            if (!(opt_mask | OPT_MASK(OPT_TRIVIAL)) ||
+                opt_mask | OPT_MASK(OPT_TRIVIAL) && !t_src_a_is_empty && !t_b_is_empty) {
+                GRB_TRY(GrB_mxm(M, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+                            TSrc[bin_rule.nonterm], T[bin_rule.prod_A], GrB_NULL));
+                m_is_empty = false;
+            }
+
+            if (!(opt_mask | OPT_MASK(OPT_TRIVIAL)) ||
+                opt_mask | OPT_MASK(OPT_TRIVIAL) && !t_c_is_empty && !m_is_empty) {
+                GRB_TRY(GrB_mxm(T[bin_rule.nonterm], GrB_NULL, acc_op, GxB_ANY_PAIR_BOOL,
+                            M, T[bin_rule.prod_B], GrB_NULL))
+            }
+
+            if (!(opt_mask | OPT_MASK(OPT_TRIVIAL)) ||
+                opt_mask | OPT_MASK(OPT_TRIVIAL)) {
+                if (!t_src_b_is_empty) {
+                    GRB_TRY(GrB_eWiseAdd(TSrc[bin_rule.prod_A], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+                                TSrc[bin_rule.prod_A], TSrc[bin_rule.nonterm], GrB_NULL));
+                } else {
+                    GRB_TRY(GrB_Matrix_dup(&TSrc[bin_rule.prod_A], TSrc[bin_rule.nonterm]));
+                }
+            }
+
+            if (!(opt_mask | OPT_MASK(OPT_TRIVIAL)) ||
+                opt_mask | OPT_MASK(OPT_TRIVIAL && !m_is_empty)) {
+                // Update source vertices matrix to find appropriate paths only
+                // M[i, j] == 1 => A[j, j] == 1
+                GRB_TRY(GrB_vxm(a, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL, ones_vec, M, GrB_NULL));
+                GRB_TRY(GrB_Matrix_diag(&A, a, 0));
+
+                if (!t_src_c_is_empty) {
+                    GRB_TRY(GrB_eWiseAdd(TSrc[bin_rule.prod_B], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+                                TSrc[bin_rule.prod_B], A, GrB_NULL));
+                } else {
+                    GRB_TRY(GrB_Matrix_dup(&TSrc[bin_rule.prod_B], A));
+                }
+            }
+
+            // Check if any of the matrices changed. If not, job is done.
             GRB_TRY(GrB_Matrix_nvals(&nnz_T, T[bin_rule.nonterm]));
             GRB_TRY(GrB_Matrix_nvals(&nnz_TSrc_B, TSrc[bin_rule.prod_A]));
             GRB_TRY(GrB_Matrix_nvals(&nnz_TSrc_C, TSrc[bin_rule.prod_B]));
-            
+
             if (nnz_T != 0) t_empty_flags[bin_rule.nonterm] = false;
             if (nnz_TSrc_B != 0) t_src_empty_flags[bin_rule.prod_A] = false;
             if (nnz_TSrc_C != 0) t_src_empty_flags[bin_rule.prod_B] = false;
