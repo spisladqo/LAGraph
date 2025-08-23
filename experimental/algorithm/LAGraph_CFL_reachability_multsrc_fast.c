@@ -18,19 +18,11 @@
 
 #define LG_FREE_WORK                                                                     \
     {                                                                                    \
-        LAGraph_Free((void **) &nnzs_T, msg);                                            \
-        LAGraph_Free((void **) &nnzs_TSrc_B, msg);                                       \
-        LAGraph_Free((void **) &nnzs_TSrc_C, msg);                                       \
-        LAGraph_Free((void **) &ones_vec, msg);                                          \
-        LAGraph_Free((void **) &T, msg);                                                 \
-        LAGraph_Free((void **) &TSrc, msg);                                              \
-        LAGraph_Free((void **) &MSrc, msg);                                              \
-        LAGraph_Free((void **) &identity_matrix, msg);                                   \
-        LAGraph_Free ((void **) &M, msg);                                                \
-        LAGraph_Free ((void **) &A, msg);                                                \
-        LAGraph_Free ((void **) &a, msg);                                                \
-        GrB_free(&true_scalar);                                                          \
+                                                               \
     }
+
+    //     LAGraph_Free((void **) &dT, msg);                                                \
+        // LAGraph_Free((void **) &Ttmp, msg);                                              \
 
 #define LG_FREE_ALL                                                                      \
     {                                                                                    \
@@ -108,15 +100,9 @@
     }                                                                                   \
 }
 
-#define OPT_NUM 3
-
-// OPT_MASK should be used to check which optimizations
-// are enabled. The values to be passed to OPT_MASK are integers
-// defined below.
-#define OPT_MASK(i) ((i < 0 || i > (OPT_NUM-1)) ? 0 :(1 << i))
-#define OPT_INCREMENTAL 0
-#define OPT_TRIVIAL 1
-#define OPT_FORMATS 2
+#define OPT_INCREMENTAL (1 << 0)
+#define OPT_TRIVIAL (1 << 1)
+#define OPT_FORMATS (1 << 2)
 
 // LAGraph_CFL_reachability_multsrc_fast: Optimized Multiple-Source Context-Free
 // Language Reachability Matrix-Based Algorithm
@@ -156,6 +142,8 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
 {
     // Declare workspace and clear the msg string, if not NULL
     GrB_Matrix *T;
+    GrB_Matrix *dT;
+    GrB_Matrix *Ttmp;
     GrB_Matrix *TSrc;
     GrB_Matrix MSrc;
     GrB_Matrix M;
@@ -215,6 +203,16 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     LG_TRY(LAGraph_Calloc((void **) &T, nonterms_count, sizeof(GrB_Matrix), msg));
     LG_TRY(LAGraph_Calloc((void **) &TSrc, nonterms_count, sizeof(GrB_Matrix), msg));
 
+    if (opt_mask | OPT_INCREMENTAL) {
+        LG_TRY(LAGraph_Calloc((void **) &dT, nonterms_count, sizeof(GrB_Matrix), msg));
+        LG_TRY(LAGraph_Calloc((void **) &Ttmp, nonterms_count, sizeof(GrB_Matrix), msg));
+
+        for (int32_t i = 0; i < nonterms_count; i++) {
+            GRB_TRY(GrB_Matrix_new(&Ttmp[i], GrB_BOOL, n, n));
+            GRB_TRY(GrB_Matrix_dup(&dT[i], adj_matrices[i]));
+        }
+    }
+    
     GRB_TRY(GrB_Vector_new(&ones_vec, GrB_BOOL, n));
     GRB_TRY(GrB_Vector_assign_BOOL(ones_vec, GrB_NULL, GrB_NULL, true, GrB_ALL, n, NULL));
     GRB_TRY(GrB_Matrix_diag(&identity_matrix, ones_vec, 0));
@@ -238,7 +236,6 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     t_src_empty_flags[0] = false;
 
     GRB_TRY(GrB_Matrix_dup(&MSrc, TSrc[0]));
-
     GRB_TRY(GrB_Matrix_new(&M, GrB_BOOL, n, n));
     GRB_TRY(GrB_Matrix_new(&A, GrB_BOOL, n, n));
     GRB_TRY(GrB_Vector_new(&a, GrB_BOOL, n));
@@ -331,8 +328,8 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
         LAGraph_rule_WCNF term_rule = rules[term_rules[i]];
 
         GxB_eWiseUnion(
-            T[term_rule.nonterm], GrB_NULL, GrB_NULL, GxB_PAIR_BOOL,
-            T[term_rule.nonterm], true_scalar, adj_matrices[term_rule.prod_A], true_scalar, GrB_NULL
+            dT[term_rule.nonterm], GrB_NULL, GrB_NULL, GxB_PAIR_BOOL,
+            dT[term_rule.nonterm], true_scalar, dT[term_rule.prod_A], true_scalar, GrB_NULL
         );
 
         t_empty_flags[term_rule.nonterm] = false;
@@ -348,8 +345,8 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
         LAGraph_rule_WCNF eps_rule = rules[eps_rules[i]];
 
         GxB_eWiseUnion (
-            T[eps_rule.nonterm],GrB_NULL,GxB_PAIR_BOOL,GxB_PAIR_BOOL,
-            T[eps_rule.nonterm],true_scalar,identity_matrix,true_scalar,GrB_NULL
+            dT[eps_rule.nonterm],GrB_NULL,GxB_PAIR_BOOL,GxB_PAIR_BOOL,
+            dT[eps_rule.nonterm],true_scalar,identity_matrix,true_scalar,GrB_NULL
         );
         
         t_empty_flags[eps_rule.nonterm] = false;
@@ -366,61 +363,131 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     while (changed) {
         changed = false;
 
+        if (opt_mask | OPT_INCREMENTAL) {
+            for (size_t i = 0; i < bin_rules_count; i++) {
+                LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+                GRB_TRY(GrB_Matrix_clear(Ttmp[bin_rule.nonterm]));
+            }
+        }
+
+        if (opt_mask | OPT_INCREMENTAL) {
+            for (size_t i = 0; i < bin_rules_count; i++) {
+                LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+                GRB_TRY(GrB_mxm(Ttmp[bin_rule.nonterm], GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+                        T[bin_rule.prod_A], dT[bin_rule.prod_B], GrB_NULL));
+            }
+        }
+
+        if (opt_mask | OPT_INCREMENTAL) {
+            for (size_t i = 0; i < bin_rules_count; i++) {
+                LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+                GRB_TRY(GrB_eWiseAdd(T[bin_rule.nonterm], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+                        T[bin_rule.nonterm], dT[bin_rule.nonterm], GrB_NULL));
+            }
+        }
+
+        if (opt_mask | OPT_INCREMENTAL) {
+            for (size_t i = 0; i < bin_rules_count; i++) {
+                LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+
+                // but homka122: T[bin_rule.prod_B] * dT[bin_rule.prod_A] (swapped?)
+                GRB_TRY(GrB_mxm(Ttmp[bin_rule.nonterm], GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+                        dT[bin_rule.prod_A], T[bin_rule.prod_B], GrB_NULL));
+            }
+        }
+
+        // ???
+        // if (opt_mask | OPT_INCREMENTAL) {
+        //     for (size_t i = 0; i < term_rules_count; i++) {
+        //         LAGraph_rule_WCNF term_rule = rules[term_rules[i]];
+        //         GRB_TRY(GrB_eWiseAdd(Ttmp[term_rule.nonterm], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+        //                 T[term_rule.nonterm], dT[term_rule.prod_A], GrB_NULL));
+        //     }
+        // }
+
+        if (opt_mask | OPT_INCREMENTAL) {
+            for (size_t i = 0; i < bin_rules_count; i++) {
+                LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+
+                // but homka122: T[bin_rule.prod_B] * dT[bin_rule.prod_A] (swapped?)
+                GRB_TRY(GrB_Matrix_dup(&dT[bin_rule.nonterm], Ttmp[bin_rule.nonterm]));
+            }
+        }
+
+        // if (opt_mask | OPT_INCREMENTAL) {
+        //     for (size_t i = 0; i < bin_rules_count; i++) {
+        //         LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+        // //         LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+        // //         GRB_TRY(GrB_Matrix_dup(&dT[bin_rule.nonterm], Ttmp[bin_rule.nonterm]));
+        //         GrB_Matrix_assign(dT[bin_rule.nonterm], GrB_NULL, GrB_NULL, Ttmp[bin_rule.nonterm],
+        //         GrB_ALL, n, GrB_ALL, n, GrB_NULL);
+        //     }
+        // }
+
+        if (opt_mask | OPT_INCREMENTAL) {
+            for (size_t i = 0; i < bin_rules_count; i++) {
+                LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+                GRB_TRY(GrB_eWiseAdd(dT[bin_rule.nonterm], GrB_NULL, GrB_NULL, GrB_MINUS_BOOL,
+                        dT[bin_rule.nonterm], T[bin_rule.nonterm], GrB_NULL));
+            }
+        }
+
         for (size_t i = 0; i < bin_rules_count; i++) {
             LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
             GrB_Index nnz_T, nnz_TSrc_B, nnz_TSrc_C;
 
             GrB_BinaryOp acc_op = t_empty_flags[bin_rule.nonterm] ? GrB_NULL : GxB_ANY_BOOL;
 
-            bool m_is_empty = true;
-            bool t_a_is_empty = t_empty_flags[bin_rule.nonterm];
-            bool t_b_is_empty = t_empty_flags[bin_rule.prod_A];
-            bool t_c_is_empty = t_empty_flags[bin_rule.prod_B];
-            bool t_src_a_is_empty = t_src_empty_flags[bin_rule.nonterm];
-            bool t_src_b_is_empty = t_src_empty_flags[bin_rule.prod_A];
-            bool t_src_c_is_empty = t_src_empty_flags[bin_rule.prod_B];
+            // bool m_is_empty = true;
+            // bool t_a_is_empty = t_empty_flags[bin_rule.nonterm];
+            // bool t_b_is_empty = t_empty_flags[bin_rule.prod_A];
+            // bool t_c_is_empty = t_empty_flags[bin_rule.prod_B];
+            // bool t_src_a_is_empty = t_src_empty_flags[bin_rule.nonterm];
+            // bool t_src_b_is_empty = t_src_empty_flags[bin_rule.prod_A];
+            // bool t_src_c_is_empty = t_src_empty_flags[bin_rule.prod_B];
 
-            if (t_src_a_is_empty) {
-                continue;
-            }
+            // if (t_src_a_is_empty) {
+            //     continue;
+            // }
 
-            if (!(opt_mask | OPT_MASK(OPT_TRIVIAL)) ||
-                opt_mask | OPT_MASK(OPT_TRIVIAL) && !t_src_a_is_empty && !t_b_is_empty) {
-                GRB_TRY(GrB_mxm(M, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                            TSrc[bin_rule.nonterm], T[bin_rule.prod_A], GrB_NULL));
-                m_is_empty = false;
-            }
+            // all opt_trivial down there
+            // if (!(opt_mask | OPT_TRIVIAL) ||
+            //     opt_mask | OPT_TRIVIAL && !t_src_a_is_empty && !t_b_is_empty) {
+            //     GRB_TRY(GrB_mxm(M, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+            //                 TSrc[bin_rule.nonterm], T[bin_rule.prod_A], GrB_NULL));
+            //     m_is_empty = false;
+            // }
 
-            if (!(opt_mask | OPT_MASK(OPT_TRIVIAL)) ||
-                opt_mask | OPT_MASK(OPT_TRIVIAL) && !t_c_is_empty && !m_is_empty) {
-                GRB_TRY(GrB_mxm(T[bin_rule.nonterm], GrB_NULL, acc_op, GxB_ANY_PAIR_BOOL,
-                            M, T[bin_rule.prod_B], GrB_NULL))
-            }
+            // if (!(opt_mask | OPT_TRIVIAL) ||
+            //     opt_mask | OPT_TRIVIAL && !t_c_is_empty && !m_is_empty) {
+            //     GRB_TRY(GrB_mxm(T[bin_rule.nonterm], GrB_NULL, acc_op, GxB_ANY_PAIR_BOOL,
+            //                 M, T[bin_rule.prod_B], GrB_NULL))
+            // }
 
-            if (!(opt_mask | OPT_MASK(OPT_TRIVIAL)) ||
-                opt_mask | OPT_MASK(OPT_TRIVIAL)) {
-                if (!t_src_b_is_empty) {
-                    GRB_TRY(GrB_eWiseAdd(TSrc[bin_rule.prod_A], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                                TSrc[bin_rule.prod_A], TSrc[bin_rule.nonterm], GrB_NULL));
-                } else {
-                    GRB_TRY(GrB_Matrix_dup(&TSrc[bin_rule.prod_A], TSrc[bin_rule.nonterm]));
-                }
-            }
+            // if (!(opt_mask | OPT_TRIVIAL) ||
+            //     opt_mask | OPT_TRIVIAL) {
+            //     if (!t_src_b_is_empty) {
+            //         GRB_TRY(GrB_eWiseAdd(TSrc[bin_rule.prod_A], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+            //                     TSrc[bin_rule.prod_A], TSrc[bin_rule.nonterm], GrB_NULL));
+            //     } else {
+            //         GRB_TRY(GrB_Matrix_dup(&TSrc[bin_rule.prod_A], TSrc[bin_rule.nonterm]));
+            //     }
+            // }
 
-            if (!(opt_mask | OPT_MASK(OPT_TRIVIAL)) ||
-                opt_mask | OPT_MASK(OPT_TRIVIAL && !m_is_empty)) {
-                // Update source vertices matrix to find appropriate paths only
-                // M[i, j] == 1 => A[j, j] == 1
-                GRB_TRY(GrB_vxm(a, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL, ones_vec, M, GrB_NULL));
-                GRB_TRY(GrB_Matrix_diag(&A, a, 0));
+            // if (!(opt_mask | OPT_TRIVIAL) ||
+            //     opt_mask | OPT_TRIVIAL && !m_is_empty) {
+            //     // Update source vertices matrix to find appropriate paths only
+            //     // M[i, j] == 1 => A[j, j] == 1
+            //     GRB_TRY(GrB_vxm(a, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL, ones_vec, M, GrB_NULL));
+            //     GRB_TRY(GrB_Matrix_diag(&A, a, 0));
 
-                if (!t_src_c_is_empty) {
-                    GRB_TRY(GrB_eWiseAdd(TSrc[bin_rule.prod_B], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                                TSrc[bin_rule.prod_B], A, GrB_NULL));
-                } else {
-                    GRB_TRY(GrB_Matrix_dup(&TSrc[bin_rule.prod_B], A));
-                }
-            }
+            //     if (!t_src_c_is_empty) {
+            //         GRB_TRY(GrB_eWiseAdd(TSrc[bin_rule.prod_B], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+            //                     TSrc[bin_rule.prod_B], A, GrB_NULL));
+            //     } else {
+            //         GRB_TRY(GrB_Matrix_dup(&TSrc[bin_rule.prod_B], A));
+            //     }
+            // }
 
             // Check if any of the matrices changed. If not, job is done.
             GRB_TRY(GrB_Matrix_nvals(&nnz_T, T[bin_rule.nonterm]));
