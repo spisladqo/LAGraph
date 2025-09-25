@@ -24,9 +24,14 @@
 #include <stdio.h>
 
 #define run_algorithm()                                                                  \
-    LAGraph_CFL_reachability_multsrc(&output, adj_matrices, src, src_count,              \
+    LAGraph_CFL_reachability_multsrc(&output, adj_matrices,              \
         grammar.terms_count, grammar.nonterms_count, grammar.rules, grammar.rules_count, \
-        msg)
+        msg, src, src_count)
+
+// #define run_algorithm()                                                                  \
+//     LAGraph_CFL_reachability_multsrc_adv(&output, adj_matrices,                        \
+//         grammar.terms_count + grammar.nonterms_count, grammar.rules, grammar.rules_count, \
+//         msg, 1 << 3, src, src_count)
 
 #define check_error(error)                                                               \
     {                                                                                    \
@@ -805,9 +810,9 @@ void test_CFL_reachability_null_params(void) {
     grammar.rules = temp_rules;
 
     #define run_algorithm()                                                                  \
-    LAGraph_CFL_reachability_multsrc(NULL, adj_matrices, src, src_count,              \
+    LAGraph_CFL_reachability_multsrc(NULL, adj_matrices,               \
         grammar.terms_count, grammar.nonterms_count, grammar.rules, grammar.rules_count, \
-        msg)
+        msg, src, src_count)
     check_error(GrB_NULL_POINTER);
 
     free_workspace();
