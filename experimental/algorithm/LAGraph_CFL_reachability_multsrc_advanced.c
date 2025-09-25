@@ -1,12 +1,12 @@
 //------------------------------------------------------------------------------
-// LAGraph_CFL_reachability.c: Context-Free Language Reachability Matrix-Based
-// Algorithm
+// LAGraph_CFL_reachability_multsrc_advanced.c:
+// Optimized Multiple Source Context-Free Language Reachability Matrix-Based Algorithm
 // ------------------------------------------------------------------------------
 //
 // LAGraph, (c) 2019-2024 by The LAGraph Contributors, All Rights Reserved.
 // SPDX-License-Identifier: BSD-2-Clause
 
-// Contributed by Ilhom Kombaev, Semyon Grigoriev, St. Petersburg State University.
+// Contributed by Ilhom Kombaev, Vlasenco Daniel, Semyon Grigoriev, St. Petersburg State University.
 
 //------------------------------------------------------------------------------
 
@@ -14,6 +14,11 @@
 // following paper: * Rustam Azimov, Semyon Grigorev, "Context-Free Path
 // Querying Using Linear Algebra", URL:
 // https://disser.spbu.ru/files/2022/disser_azimov.pdf
+//
+// and on the "multiple-source CFPQ" described in the
+// following paper: * Arseny Terekhov et al., "Multiple-Source Context-Free Path
+// Querying in Terms of Linear Algebra", URL:
+// https://openproceedings.org/2021/conf/edbt/p48.pdf
 
 #define LG_FREE_WORK                                                                     \
     {                                                                                    \
@@ -22,6 +27,7 @@
         GrB_free(&identity_matrix);                                                      \
         LAGraph_Free((void **)&T, msg);                                                  \
         LAGraph_Free((void **)&indexes, msg);                                            \
+        GrB_free(&v_diag);                                                               \
     }
 
 #define LG_FREE_ALL                                                                      \
@@ -144,9 +150,9 @@
         }                                                                                \
     }
 
-enum Matrix_block { CELL, VEC_HORIZ, VEC_VERT };
+static enum Matrix_block { CELL, VEC_HORIZ, VEC_VERT };
 
-typedef struct Matrix {
+static struct Matrix {
     GrB_Matrix base;
     GrB_Matrix base_row;
     GrB_Matrix base_col;
@@ -159,9 +165,11 @@ typedef struct Matrix {
     enum Matrix_block block_type;
     bool is_both;
     bool is_lazy;
-} Matrix;
+};
 
-void matrix_update(Matrix *matrix) {
+typedef struct Matrix Matrix;
+
+static void matrix_update(Matrix *matrix) {
     if (!matrix->is_lazy) {
         TRY(GrB_Matrix_nvals(&matrix->nvals, matrix->base));
     } else {
@@ -192,7 +200,7 @@ void matrix_update(Matrix *matrix) {
     // GrB_get(matrix->base, &matrix->format, GrB_STORAGE_ORIENTATION_HINT);
 }
 
-Matrix matrix_from_base(GrB_Matrix matrix) {
+static Matrix matrix_from_base(GrB_Matrix matrix) {
     Matrix result;
     result.base = matrix;
     result.base_row = matrix;
@@ -210,7 +218,7 @@ Matrix matrix_from_base(GrB_Matrix matrix) {
     return result;
 }
 
-Matrix matrix_from_base_lazy(GrB_Matrix matrix) {
+static Matrix matrix_from_base_lazy(GrB_Matrix matrix) {
     Matrix result = matrix_from_base(matrix);
     result.is_lazy = true;
 
@@ -220,7 +228,7 @@ Matrix matrix_from_base_lazy(GrB_Matrix matrix) {
     return result;
 }
 
-Matrix matrix_create(GrB_Index nrows, GrB_Index ncols) {
+static Matrix matrix_create(GrB_Index nrows, GrB_Index ncols) {
     GrB_Matrix _result;
     TRY(GrB_Matrix_new(&_result, GrB_BOOL, nrows, ncols));
     Matrix result = matrix_from_base(_result);
@@ -228,12 +236,12 @@ Matrix matrix_create(GrB_Index nrows, GrB_Index ncols) {
     return result;
 }
 
-void matrix_free(Matrix *matrix) {
+static void matrix_free(Matrix *matrix) {
     free(matrix->base_matrices);
     TRY(GrB_free(&matrix->base));
 }
 
-void matrix_to_format(Matrix *matrix, int32_t format, bool is_both) {
+static void matrix_to_format(Matrix *matrix, int32_t format, bool is_both) {
     // Matrix contain both formats so just switch base matrix
     if (matrix->is_both) {
         matrix->base = format == GrB_ROWMAJOR ? matrix->base_row : matrix->base_col;
@@ -268,14 +276,14 @@ void matrix_to_format(Matrix *matrix, int32_t format, bool is_both) {
     return;
 }
 
-GrB_Info matrix_clear(Matrix *A) {
+static GrB_Info matrix_clear(Matrix *A) {
     GrB_Info result = GrB_Matrix_clear(A->base);
     TRY(result);
     matrix_update(A);
     return result;
 }
 
-GrB_Info matrix_clear_format(Matrix *A) {
+static GrB_Info matrix_clear_format(Matrix *A) {
     if (!A->is_both) {
         return matrix_clear(A);
     }
@@ -291,7 +299,7 @@ GrB_Info matrix_clear_format(Matrix *A) {
     return matrix_clear(A);
 }
 
-GrB_Info matrix_clear_empty(Matrix *A) {
+static GrB_Info matrix_clear_empty(Matrix *A) {
     if (A->nvals == 0) {
         return GrB_SUCCESS;
     }
@@ -299,7 +307,7 @@ GrB_Info matrix_clear_empty(Matrix *A) {
     return matrix_clear_format(A);
 }
 
-void block_matrix_hyper_rotate_i(Matrix *matrix, enum Matrix_block format) {
+static void block_matrix_hyper_rotate_i(Matrix *matrix, enum Matrix_block format) {
     if (matrix->block_type == CELL) {
         return;
     }
@@ -349,7 +357,7 @@ void block_matrix_hyper_rotate_i(Matrix *matrix, enum Matrix_block format) {
     }
 }
 
-void block_matrix_to_diag(Matrix *diag, Matrix *input) {
+static void block_matrix_to_diag(Matrix *diag, Matrix *input) {
     if (input->block_type == CELL) {
         exit(-1);
     }
@@ -381,9 +389,9 @@ void block_matrix_to_diag(Matrix *diag, Matrix *input) {
     GrB_free(&scalar_true);
 }
 
-GrB_Info matrix_dup_empty(Matrix *output, Matrix *input);
+static GrB_Info matrix_dup_empty(Matrix *output, Matrix *input);
 
-void block_matrix_reduce(Matrix *matrix, Matrix *input) {
+static void block_matrix_reduce(Matrix *matrix, Matrix *input) {
     if (input->block_type == CELL) {
         matrix_dup_empty(matrix, input);
     }
@@ -416,7 +424,7 @@ void block_matrix_reduce(Matrix *matrix, Matrix *input) {
     GrB_free(&scalar_true);
 }
 
-void block_matrix_repeat_into_vector(Matrix *matrix, Matrix *input,
+static void block_matrix_repeat_into_vector(Matrix *matrix, Matrix *input,
                                      GrB_Index block_count) {
     GrB_Matrix *tiles = malloc(block_count * sizeof(GrB_Matrix));
     for (size_t i = 0; i < block_count; i++) {
@@ -427,7 +435,7 @@ void block_matrix_repeat_into_vector(Matrix *matrix, Matrix *input,
     matrix_update(matrix);
 }
 
-GrB_Info matrix_dup(Matrix *output, Matrix *input) {
+static GrB_Info matrix_dup(Matrix *output, Matrix *input) {
     GrB_Info result =
         GrB_Matrix_assign(output->base, GrB_NULL, GrB_NULL, input->base, GrB_ALL,
                           input->nrows, GrB_ALL, input->ncols, GrB_NULL);
@@ -436,7 +444,7 @@ GrB_Info matrix_dup(Matrix *output, Matrix *input) {
     return result;
 }
 
-GrB_Info matrix_dup_format(Matrix *output, Matrix *input) {
+static GrB_Info matrix_dup_format(Matrix *output, Matrix *input) {
     if (!output->is_both) {
         Matrix *larger = output->nvals > input->nvals ? output : input;
 
@@ -457,7 +465,7 @@ GrB_Info matrix_dup_format(Matrix *output, Matrix *input) {
     return matrix_dup(output, input);
 }
 
-GrB_Info matrix_dup_empty(Matrix *output, Matrix *input) {
+static GrB_Info matrix_dup_empty(Matrix *output, Matrix *input) {
     if (input->nvals == 0) {
         return matrix_clear_empty(output);
     }
@@ -465,9 +473,9 @@ GrB_Info matrix_dup_empty(Matrix *output, Matrix *input) {
     return matrix_dup_format(output, input);
 }
 
-GrB_Info matrix_wise_empty(Matrix *output, Matrix *first, Matrix *second, bool accum);
+static GrB_Info matrix_wise_empty(Matrix *output, Matrix *first, Matrix *second, bool accum);
 
-GrB_Info matrix_sort_lazy(Matrix *A, bool reverse) {
+static GrB_Info matrix_sort_lazy(Matrix *A, bool reverse) {
     for (size_t i = 0; i < A->base_matrices_count; i++) {
         for (size_t j = i + 1; j < A->base_matrices_count; j++) {
             Matrix first = reverse ? A->base_matrices[i] : A->base_matrices[j];
@@ -483,7 +491,7 @@ GrB_Info matrix_sort_lazy(Matrix *A, bool reverse) {
     return GrB_SUCCESS;
 }
 
-GrB_Info matrix_combine_lazy(Matrix *A, size_t threshold) {
+static GrB_Info matrix_combine_lazy(Matrix *A, size_t threshold) {
     Matrix *new_matrices = malloc(sizeof(Matrix) * 50);
     size_t new_size = 0;
 
@@ -506,7 +514,7 @@ GrB_Info matrix_combine_lazy(Matrix *A, size_t threshold) {
     return GrB_SUCCESS;
 }
 
-GrB_Info matrix_mxm(Matrix *output, Matrix *first, Matrix *second, bool accum,
+static GrB_Info matrix_mxm(Matrix *output, Matrix *first, Matrix *second, bool accum,
                     bool swap) {
     Matrix *left = swap ? second : first;
     Matrix *right = swap ? first : second;
@@ -518,7 +526,7 @@ GrB_Info matrix_mxm(Matrix *output, Matrix *first, Matrix *second, bool accum,
     return result;
 }
 
-GrB_Info matrix_mxm_format(Matrix *output, Matrix *first, Matrix *second, bool accum,
+static GrB_Info matrix_mxm_format(Matrix *output, Matrix *first, Matrix *second, bool accum,
                            bool swap) {
     GrB_Index left_nvals = swap ? second->nvals : first->nvals;
     GrB_Index right_nvals = swap ? first->nvals : second->nvals;
@@ -538,7 +546,7 @@ GrB_Info matrix_mxm_format(Matrix *output, Matrix *first, Matrix *second, bool a
     return result;
 }
 
-GrB_Info matrix_mxm_empty(Matrix *output, Matrix *first, Matrix *second, bool accum,
+static GrB_Info matrix_mxm_empty(Matrix *output, Matrix *first, Matrix *second, bool accum,
                           bool swap) {
     if (first->nvals == 0 || second->nvals == 0) {
         if (accum) {
@@ -555,7 +563,7 @@ GrB_Info matrix_mxm_empty(Matrix *output, Matrix *first, Matrix *second, bool ac
     return matrix_mxm_format(output, first, second, accum, swap);
 }
 
-GrB_Info matrix_mxm_lazy(Matrix *output, Matrix *first, Matrix *second, bool accum,
+static GrB_Info matrix_mxm_lazy(Matrix *output, Matrix *first, Matrix *second, bool accum,
                          bool swap) {
     if (!first->is_lazy) {
         return matrix_mxm_empty(output, first, second, accum, swap);
@@ -604,7 +612,7 @@ GrB_Info matrix_mxm_lazy(Matrix *output, Matrix *first, Matrix *second, bool acc
     return result;
 }
 
-GrB_Info matrix_mxm_block(Matrix *output, Matrix *first, Matrix *second, bool accum,
+static GrB_Info matrix_mxm_block(Matrix *output, Matrix *first, Matrix *second, bool accum,
                           bool swap) {
     if (first->block_type == CELL && second->block_type == CELL) {
         return matrix_mxm_lazy(output, first, second, accum, swap);
@@ -640,7 +648,7 @@ GrB_Info matrix_mxm_block(Matrix *output, Matrix *first, Matrix *second, bool ac
     return matrix_mxm_lazy(output, first, &diag, accum, swap);
 }
 
-GrB_Info matrix_wise(Matrix *output, Matrix *first, Matrix *second, bool accum) {
+static GrB_Info matrix_wise(Matrix *output, Matrix *first, Matrix *second, bool accum) {
     GrB_BinaryOp accum_op = accum ? GxB_ANY_BOOL : GrB_NULL;
     if (output == first)
         accum_op = GrB_NULL;
@@ -652,7 +660,7 @@ GrB_Info matrix_wise(Matrix *output, Matrix *first, Matrix *second, bool accum) 
     return result;
 }
 
-GrB_Info matrix_wise_format(Matrix *output, Matrix *first, Matrix *second, bool accum) {
+static GrB_Info matrix_wise_format(Matrix *output, Matrix *first, Matrix *second, bool accum) {
     if (!output->is_both) {
         Matrix *larger = output->nvals > first->nvals ? output : first;
         larger = larger->nvals > second->nvals ? larger : second;
@@ -679,7 +687,7 @@ GrB_Info matrix_wise_format(Matrix *output, Matrix *first, Matrix *second, bool 
     return matrix_wise(output, first, second, accum);
 }
 
-GrB_Info matrix_wise_empty(Matrix *output, Matrix *first, Matrix *second, bool accum) {
+static GrB_Info matrix_wise_empty(Matrix *output, Matrix *first, Matrix *second, bool accum) {
     if (output == first) {
         if (first->nvals == 0) {
             return matrix_dup_empty(first, second);
@@ -719,7 +727,7 @@ GrB_Info matrix_wise_empty(Matrix *output, Matrix *first, Matrix *second, bool a
     return matrix_wise_format(output, first, second, accum);
 }
 
-GrB_Info matrix_wise_lazy(Matrix *output, Matrix *first, Matrix *second, bool accum) {
+static GrB_Info matrix_wise_lazy(Matrix *output, Matrix *first, Matrix *second, bool accum) {
     if (!first->is_lazy && !second->is_lazy) {
         return matrix_wise_empty(output, first, second, accum);
     }
@@ -774,7 +782,7 @@ GrB_Info matrix_wise_lazy(Matrix *output, Matrix *first, Matrix *second, bool ac
 // added to a cell
 // - When cell is added in-place to a hyper vector, then cell is added to each of
 // hyper vector's blocks
-GrB_Info matrix_wise_block(Matrix *output, Matrix *first, Matrix *second, bool accum) {
+static GrB_Info matrix_wise_block(Matrix *output, Matrix *first, Matrix *second, bool accum) {
     if (output != first) {
         fprintf(stderr, "Matrix wise currently support only iadd operation");
         exit(-122);
@@ -812,7 +820,7 @@ GrB_Info matrix_wise_block(Matrix *output, Matrix *first, Matrix *second, bool a
     return matrix_wise_lazy(output, first, second, accum);
 }
 
-GrB_Info matrix_rsub(Matrix *output, Matrix *mask) {
+static GrB_Info matrix_rsub(Matrix *output, Matrix *mask) {
     GrB_Info result = GrB_eWiseAdd(output->base, mask->base, GrB_NULL, GxB_ANY_BOOL,
                                    output->base, output->base, GrB_DESC_RSC);
 
@@ -820,7 +828,7 @@ GrB_Info matrix_rsub(Matrix *output, Matrix *mask) {
     return result;
 }
 
-GrB_Info matrix_rsub_format(Matrix *output, Matrix *mask) {
+static GrB_Info matrix_rsub_format(Matrix *output, Matrix *mask) {
     Matrix *larger_matrix = output->nvals > mask->nvals ? output : mask;
     matrix_to_format(output, larger_matrix->format, false);
     matrix_to_format(mask, larger_matrix->format, false);
@@ -842,7 +850,7 @@ GrB_Info matrix_rsub_format(Matrix *output, Matrix *mask) {
     return matrix_rsub(output, mask);
 }
 
-GrB_Info matrix_rsub_empty(Matrix *output, Matrix *mask) {
+static GrB_Info matrix_rsub_empty(Matrix *output, Matrix *mask) {
     if (mask->nvals == 0 || output->nvals == 0) {
         return GrB_SUCCESS;
     }
@@ -850,7 +858,7 @@ GrB_Info matrix_rsub_empty(Matrix *output, Matrix *mask) {
     return matrix_rsub_format(output, mask);
 }
 
-GrB_Info matrix_rsub_lazy(Matrix *output, Matrix *mask) {
+static GrB_Info matrix_rsub_lazy(Matrix *output, Matrix *mask) {
     if (!mask->is_lazy) {
         return matrix_rsub_empty(output, mask);
     }
@@ -865,7 +873,7 @@ GrB_Info matrix_rsub_lazy(Matrix *output, Matrix *mask) {
     return GrB_SUCCESS;
 }
 
-GrB_Info matrix_rsub_block(Matrix *output, Matrix *mask) {
+static GrB_Info matrix_rsub_block(Matrix *output, Matrix *mask) {
     if ((output->block_type == CELL && output->block_type != CELL) ||
         (output->block_type != CELL && mask->block_type == CELL)) {
         fprintf(stderr, "Don't support rsub operation between cell and vector");
@@ -880,7 +888,7 @@ GrB_Info matrix_rsub_block(Matrix *output, Matrix *mask) {
     return matrix_rsub_lazy(output, mask);
 }
 
-void matrix_print_lazy(Matrix *A) {
+static void matrix_print_lazy(Matrix *A) {
     return;
     GxB_Print_Level pr = 1;
 
@@ -921,7 +929,7 @@ void matrix_print_lazy(Matrix *A) {
         return false;                                                                    \
     }
 
-bool is_nonterm(int index, const LAGraph_rule_WCNF *rules, size_t rules_count) {
+static bool is_nonterm(int index, const LAGraph_rule_WCNF *rules, size_t rules_count) {
     for (size_t i = 0; i < rules_count; i++) {
         if (rules[i].nonterm == index) {
             return true;
@@ -931,56 +939,21 @@ bool is_nonterm(int index, const LAGraph_rule_WCNF *rules, size_t rules_count) {
     return false;
 }
 
-// LAGraph_CFL_reachability: Context-Free Language Reachability Matrix-Based Algorithm
+// LAGraph_CFL_reachability_multsrc: Multiple-Source Context-Free Language Reachability
+// Matrix-Based Algorithm
 //
 // This function determines the set of vertex pairs (u, v) in a graph (represented by
-// adjacency matrices) such that there is a path from u to v, where the edge labels
-// form a word from the language generated by the context-free grammar (represented by
-// `rules`).
-//
-// Terminals and non-terminals are enumerated by integers starting from zero.
-// The start non-terminal is the non-terminal with index 0.
-//
-// Example:
-//
-// Graph:
-// ┌───┐   ┌───┐   ┌───┐   ┌───┐   ┌───┐
-// │ 0 ├───► 1 ├───► 2 ├───► 3 ├───► 4 │
-// └───┘ a └─┬─┘ a └─▲─┘ b └───┘ b └───┘
-//           │       │
-//           │ ┌───┐ │
-//          a└─► 5 ├─┘b
-//             └───┘
-//
-// Grammar: S -> aSb | ab
-//
-// There are paths from node [1] to node [3] and from node [1] to node [2] that form
-// the word "ab" ([1]-a->[2]-b->[3] and [1]-a->[5]-b->[2]). The word "ab" is in the
-// language generated by our context-free grammar, so the pairs (1, 3) and (1, 2) will
-// be included in the result.
-//
-// Note: It doesn't matter how many paths exist from node [A] to node [B] that form a
-// word in the language. If at least one path exists, the pair ([A], [B]) will be
-// included in the result.
-//
-// In contrast, the path from node [1] to node [4] forms the word "abb"
-// ([1]-a->[2]-b->[3]-b->[4]) and the word "abbb" ([1]-a->[5]-b->[2]-b->[3]-b->[4]).
-// The words "aab" and "abbb" are not in the language, so the pair (1, 4) will not be
-// included in the result.
-//
-// With this graph and grammar, we obtain the following results:
-// (0, 4) - because there exists a path (0-1-2-3-4) that forms the word "aabb"
-// (1, 3) - because there exists a path (1-2-3) that forms "ab"
-// (1, 2) - because there exists a path (1-5-2) that forms the word "ab"
-// (0, 3) - because there exists a path (0-1-5-2-3) that forms the word "aabb"
-GrB_Info LAGraph_CFL_reachability_adv(
+// adjacency matrices) such that u is in the given set of source vertices `src`, and
+// there is a path from u to v, where the edge labels form a word from the language
+// generated by the context-free grammar (represented by `rules`).
+
+GrB_Info LAGraph_CFL_reachability_multsrc_adv(
     // Output
-    GrB_Matrix *outputs, // Array of matrices containing results.
-                         // The size of the array must be equal to nonterms_count.
+    GrB_Matrix *output,  // A handle for the matrix containing results.
                          //
-                         // outputs[k]: (i, j) = true if and only if there is a path
+                         // output: (i, j) = true if and only if there is a path
                          // from node i to node j whose edge labels form a word
-                         // derivable from the non-terminal 'k' of the specified CFG.
+                         // derivable in specified CFG.
     // Input
     const GrB_Matrix *adj_matrices, // Array of adjacency matrices representing the graph.
                                     // The length of this array is equal to the count of
@@ -994,15 +967,28 @@ GrB_Info LAGraph_CFL_reachability_adv(
     const LAGraph_rule_WCNF *rules, // The rules of the CFG.
     size_t rules_count,             // The total number of rules in the CFG.
     char *msg,                      // Message string for error reporting.
-    int8_t optimizations            // Optimizations flags
+    int8_t optimizations,           // Optimizations flags
+    GrB_Index *src,                 // Array of source vertices
+    size_t src_count                // The total number of source vertices
 ) {
     // Declare workspace and clear the msg string, if not NULL
     GrB_Matrix *T;
+    GrB_Matrix MSrc;
+    Matrix* M1;
+    Matrix* M2;
+    Matrix* Temp1;
+    Matrix* Temp2;
+    Matrix* A;
+    GrB_Vector v_diag;
+    GrB_Vector a;
+    Matrix *TSrc;
     Matrix *delta_matrices;
     Matrix *matrices;
     Matrix *temp_matrices;
     GrB_Matrix identity_matrix = NULL;
     uint64_t *nnzs = NULL;
+    uint64_t *nnzs_TSrc_B = NULL;
+    uint64_t *nnzs_TSrc_C = NULL;
     LG_CLEAR_MSG;
     size_t msg_len = 0; // For error formatting
     GrB_Index *indexes = NULL;
@@ -1012,6 +998,7 @@ GrB_Info LAGraph_CFL_reachability_adv(
     GrB_Scalar_setElement_BOOL(true_scalar, true);
 
     LG_TRY(LAGraph_Calloc((void **)&T, symbols_amount, sizeof(GrB_Matrix), msg));
+    LG_TRY(LAGraph_Calloc((void **)&TSrc, symbols_amount, sizeof(Matrix), msg));
     LG_TRY(LAGraph_Calloc((void **)&delta_matrices, symbols_amount, sizeof(Matrix), msg));
     LG_TRY(LAGraph_Calloc((void **)&matrices, symbols_amount, sizeof(Matrix), msg));
     LG_TRY(LAGraph_Calloc((void **)&temp_matrices, symbols_amount, sizeof(Matrix), msg));
@@ -1020,10 +1007,14 @@ GrB_Info LAGraph_CFL_reachability_adv(
                   "The number of symbols must be greater than zero.");
     LG_ASSERT_MSG(rules_count > 0, GrB_INVALID_VALUE,
                   "The number of rules must be greater than zero.");
-    LG_ASSERT_MSG(outputs != NULL, GrB_NULL_POINTER, "The outputs array cannot be null.");
+    LG_ASSERT_MSG(output != NULL, GrB_NULL_POINTER, "The output handle cannot be null.");
     LG_ASSERT_MSG(rules != NULL, GrB_NULL_POINTER, "The rules array cannot be null.");
     LG_ASSERT_MSG(adj_matrices != NULL, GrB_NULL_POINTER,
                   "The adjacency matrices array cannot be null.");
+    LG_ASSERT_MSG(src > 0, GrB_NULL_POINTER,
+                  "The source vertices array cannot be null.");
+    LG_ASSERT_MSG(src_count > 0, GrB_INVALID_VALUE,
+                  "The number of source vertices must be greater than zero.");
 
     // Find null adjacency matrices
     bool found_null = false;
@@ -1049,6 +1040,9 @@ GrB_Info LAGraph_CFL_reachability_adv(
     GrB_Index n;
     GRB_TRY(GrB_Matrix_ncols(&n, adj_matrices[0]));
 
+    LG_ASSERT_MSG(src_count >= n, GrB_INVALID_VALUE,
+                  "The number of source vertices cannot be greater than total number of vertices");
+
     // Create nonterms matrices
     for (size_t i = 0; i < symbols_amount; i++) {
         GrB_Matrix matrix;
@@ -1070,7 +1064,22 @@ GrB_Info LAGraph_CFL_reachability_adv(
 
         GRB_TRY(GrB_Matrix_new(&matrix, GrB_BOOL, nrows, ncols));
         temp_matrices[i] = matrix_from_base(matrix);
+
+        TSrc[i] = matrix_from_base(TSrc[i].base);
+        A[i] = matrix_from_base(A[i].base);
+        M1[i] = matrix_from_base(M1[i].base);
+        M2[i] = matrix_from_base(M2[i].base);
+        Temp1[i] = matrix_from_base(Temp1[i].base);
+        Temp2[i] = matrix_from_base(Temp2[i].base);
     }
+
+    for (size_t i = 0; i < src_count; i++) {
+        GRB_TRY(GrB_Matrix_setElement(TSrc[0].base, true, src[i], src[i]));
+    }
+    matrix_update(&TSrc[0]);
+
+    GRB_TRY(GrB_Matrix_dup(&MSrc, TSrc[0].base));
+    GRB_TRY(GrB_Vector_new(&a, GrB_BOOL, n));
 
     // Arrays for processing rules
     size_t eps_rules[rules_count], eps_rules_count = 0;   // [Variable -> eps]
@@ -1199,11 +1208,9 @@ GrB_Info LAGraph_CFL_reachability_adv(
 #endif
     }
 
-    GrB_Vector v_diag;
     GRB_TRY(GrB_Vector_new(&v_diag, GrB_BOOL, n));
     GRB_TRY(GrB_Vector_assign_BOOL(v_diag, GrB_NULL, GrB_NULL, true, GrB_ALL, n, NULL));
     GRB_TRY(GrB_Matrix_diag(&identity_matrix, v_diag, 0));
-    GRB_TRY(GrB_free(&v_diag));
     Matrix iden = matrix_from_base(identity_matrix);
 
     // Rule [Variable -> eps]
@@ -1243,90 +1250,181 @@ GrB_Info LAGraph_CFL_reachability_adv(
             GRB_TRY(matrix_clear_empty(&temp_matrices[i]));
         }
 
-        TIMER_START();
         for (size_t i = 0; i < bin_rules_count; i++) {
             LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
-            Matrix *A = &matrices[bin_rule.prod_A];
-            Matrix *B = &delta_matrices[bin_rule.prod_B];
-            Matrix *C = &temp_matrices[bin_rule.nonterm];
+            Matrix *A = &TSrc[bin_rule.nonterm];
+            Matrix *B = &matrices[bin_rule.prod_A];
+            Matrix *C = &M1[i];
 
-            // printf("MXM 1 iteration: %ld i: %ld\n", iteration, i);
-            // matrix_print_lazy(A);
-            // matrix_print_lazy(B);
-            // matrix_print_lazy(C);
-            mxm(C, A, B, true, false);
-            // matrix_print_lazy(C);
+            mxm(C, A, B, false, false);
         }
-        TIMER_STOP("MXM 1", &mxm1);
 
-        TIMER_START()
-        for (size_t i = 0; i < symbols_amount; i++) {
-            Matrix *A = &delta_matrices[i];
-            Matrix *C = &matrices[i];
+        for (size_t i = 0; i < bin_rules_count; i++) {
+            LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+            Matrix *A = &delta_matrices[bin_rule.nonterm];
+            Matrix *C = &matrices[bin_rule.nonterm];
 
-            // printf("WISE 1 iteration: %ld i: %ld\n", iteration, i);
-            // matrix_print_lazy(A);
-            // matrix_print_lazy(C);
             wise(C, C, A, false);
-            // matrix_print_lazy(C);
         }
-        TIMER_STOP("WISE 1", &wise1);
 
-        TIMER_START()
         for (size_t i = 0; i < bin_rules_count; i++) {
             LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
-            Matrix *A = &matrices[bin_rule.prod_B];
+            Matrix *A = &TSrc[bin_rule.nonterm];
             Matrix *B = &delta_matrices[bin_rule.prod_A];
-            Matrix *C = &temp_matrices[bin_rule.nonterm];
+            Matrix *C = &M2[i];
 
-            // printf("MXM 2 iteration: %ld i: %ld\n", iteration, i);
-            // matrix_print_lazy(A);
-            // matrix_print_lazy(B);
-            // matrix_print_lazy(C);
-            mxm(C, A, B, true, true);
-            // matrix_print_lazy(C);
-        }
-        TIMER_STOP("MXM 2", &mxm2);
-
-        // Rule [Variable -> term]
-        for (size_t i = 0; i < term_rules_count; i++) {
-            LAGraph_rule_WCNF term_rule = rules[term_rules[i]];
-            Matrix *A = &temp_matrices[term_rule.nonterm];
-            Matrix *B = &delta_matrices[term_rule.prod_A];
-
-            // printf("Simple rules iteration: %ld i: %ld\n", iteration, i);
-            // matrix_print_lazy(A);
-            // matrix_print_lazy(B);
-            wise(A, A, B, true);
-            // matrix_print_lazy(A);
+            mxm(C, A, B, false, false);
         }
 
-        TIMER_START();
-        for (size_t i = 0; i < symbols_amount; i++) {
-            matrix_dup_empty(&delta_matrices[i], &temp_matrices[i]);
-        }
-        TIMER_STOP("WISE 2 (copy)", &wise2);
+        for (size_t i = 0; i < bin_rules_count; i++) {
+            LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+            Matrix *A = &M1[i];
+            Matrix *B = &delta_matrices[bin_rule.prod_B];
+            Matrix *C = &Temp1[i];
 
-        TIMER_START();
-        for (size_t i = 0; i < symbols_amount; i++) {
-            Matrix *A = &matrices[i];
-            Matrix *C = &delta_matrices[i];
-
-            // printf("RSUB iteration: %ld i: %ld\n", iteration, i);
-            // matrix_print_lazy(A);
-            // matrix_print_lazy(C);
-            rsub(C, A);
-            // matrix_print_lazy(C);
+            mxm(C, A, B, false, false);
         }
-        TIMER_STOP("WISE 3 (MASK)", &rsubt);
+
+        for (size_t i = 0; i < bin_rules_count; i++) {
+            LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+            Matrix *A = &M2[i];
+            Matrix *B = &matrices[bin_rule.prod_B];
+            Matrix *C = &Temp2[i];
+
+            mxm(C, A, B, false, false);
+        }
+
+        for (size_t i = 0; i < bin_rules_count; i++) {
+            LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+            Matrix *A = &Temp1[i];
+            Matrix *B = &Temp2[i];
+            Matrix *C = &delta_matrices[bin_rule.nonterm];
+
+            wise(C, A, B, false);
+        }
+
+        for (size_t i = 0; i < bin_rules_count; i++) {
+            LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+            Matrix *A = &matrices[bin_rule.nonterm];
+            Matrix *C = &delta_matrices[bin_rule.nonterm];
+
+            wise(C, C, A, false);
+        }
+
+        for (size_t i = 0; i < bin_rules_count; i++) {
+            LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+            Matrix *A = &TSrc[bin_rule.prod_B];
+            Matrix *C = &TSrc[bin_rule.prod_A];
+
+            wise(C, C, A, false);
+        }
+
+        for (size_t i = 0; i < bin_rules_count; i++) {
+            GRB_TRY(GrB_vxm(a, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL, v_diag, M1[i].base, GrB_NULL));
+            GRB_TRY(GrB_Matrix_diag(&A[i].base, a, 0));
+            matrix_update(&A[i]);
+        }
+
+        for (size_t i = 0; i < bin_rules_count; i++) {
+            LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+            Matrix *_A = &A[i];
+            Matrix *C = &TSrc[bin_rule.prod_B];
+
+            wise(C, C, _A, false);
+        }
+
+        // TIMER_START();
+        // for (size_t i = 0; i < bin_rules_count; i++) {
+        //     LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+        //     Matrix *A = &matrices[bin_rule.prod_A];
+        //     Matrix *B = &delta_matrices[bin_rule.prod_B];
+        //     Matrix *C = &temp_matrices[bin_rule.nonterm];
+
+        //     // printf("MXM 1 iteration: %ld i: %ld\n", iteration, i);
+        //     // matrix_print_lazy(A);
+        //     // matrix_print_lazy(B);
+        //     // matrix_print_lazy(C);
+        //     mxm(C, A, B, true, false);
+        //     // matrix_print_lazy(C);
+        // }
+        // TIMER_STOP("MXM 1", &mxm1);
+
+        // TIMER_START()
+        // for (size_t i = 0; i < symbols_amount; i++) {
+        //     Matrix *A = &delta_matrices[i];
+        //     Matrix *C = &matrices[i];
+
+        //     // printf("WISE 1 iteration: %ld i: %ld\n", iteration, i);
+        //     // matrix_print_lazy(A);
+        //     // matrix_print_lazy(C);
+        //     wise(C, C, A, false);
+        //     // matrix_print_lazy(C);
+        // }
+        // TIMER_STOP("WISE 1", &wise1);
+
+        // TIMER_START()
+        // for (size_t i = 0; i < bin_rules_count; i++) {
+        //     LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+        //     Matrix *A = &matrices[bin_rule.prod_B];
+        //     Matrix *B = &delta_matrices[bin_rule.prod_A];
+        //     Matrix *C = &temp_matrices[bin_rule.nonterm];
+
+        //     // printf("MXM 2 iteration: %ld i: %ld\n", iteration, i);
+        //     // matrix_print_lazy(A);
+        //     // matrix_print_lazy(B);
+        //     // matrix_print_lazy(C);
+        //     mxm(C, A, B, true, true);
+        //     // matrix_print_lazy(C);
+        // }
+        // TIMER_STOP("MXM 2", &mxm2);
+
+        // // Rule [Variable -> term]
+        // for (size_t i = 0; i < term_rules_count; i++) {
+        //     LAGraph_rule_WCNF term_rule = rules[term_rules[i]];
+        //     Matrix *A = &temp_matrices[term_rule.nonterm];
+        //     Matrix *B = &delta_matrices[term_rule.prod_A];
+
+        //     // printf("Simple rules iteration: %ld i: %ld\n", iteration, i);
+        //     // matrix_print_lazy(A);
+        //     // matrix_print_lazy(B);
+        //     wise(A, A, B, true);
+        //     // matrix_print_lazy(A);
+        // }
+
+        // TIMER_START();
+        // for (size_t i = 0; i < symbols_amount; i++) {
+        //     matrix_dup_empty(&delta_matrices[i], &temp_matrices[i]);
+        // }
+        // TIMER_STOP("WISE 2 (copy)", &wise2);
+
+        // TIMER_START();
+        // for (size_t i = 0; i < symbols_amount; i++) {
+        //     Matrix *A = &matrices[i];
+        //     Matrix *C = &delta_matrices[i];
+
+        //     // printf("RSUB iteration: %ld i: %ld\n", iteration, i);
+        //     // matrix_print_lazy(A);
+        //     // matrix_print_lazy(C);
+        //     rsub(C, A);
+        //     // matrix_print_lazy(C);
+        // }
+        // TIMER_STOP("WISE 3 (MASK)", &rsubt);
 
         size_t new_nnz = 0;
+        size_t new_nnz_tsrc = 0;
         for (size_t i = 0; i < symbols_amount; i++) {
             matrix_update(&delta_matrices[i]);
             new_nnz += delta_matrices[i].nvals;
         }
+        for (size_t i = 0; i < symbols_amount; i++) {
+            matrix_update(&TSrc[i]);
+            new_nnz_tsrc += TSrc[i].nvals;
+        }
 
         if (new_nnz != 0) {
+            changed = true;
+        }
+        if (new_nnz_tsrc != 0) {
             changed = true;
         }
 
@@ -1350,25 +1448,30 @@ GrB_Info LAGraph_CFL_reachability_adv(
     }
 #endif
 
-    for (size_t i = 0; i < symbols_amount; i++) {
-        if (matrices[i].base_matrices_count == 0) {
-            outputs[i] = matrices[i].base;
-        } else {
-            // TODO: new method for getting acc from lazy matrix
-            GrB_Matrix _acc;
-            GrB_Matrix_new(&_acc, GrB_BOOL, matrices[i].nrows, matrices[i].ncols);
-            Matrix acc = matrix_from_base(_acc);
+    // for (size_t i = 0; i < symbols_amount; i++) {
+    //     if (matrices[i].base_matrices_count == 0) {
+    //         outputs[i] = matrices[i].base;
+    //     } else {
+    //         // TODO: new method for getting acc from lazy matrix
+    //         GrB_Matrix _acc;
+    //         GrB_Matrix_new(&_acc, GrB_BOOL, matrices[i].nrows, matrices[i].ncols);
+    //         Matrix acc = matrix_from_base(_acc);
 
-            matrix_sort_lazy(&matrices[i], false);
-            for (size_t j = 0; j < matrices[i].base_matrices_count; j++) {
-                matrix_wise_empty(&acc, &acc, &matrices[i].base_matrices[j], false);
-                GrB_free(&matrices[i].base_matrices[j].base);
-            }
+    //         matrix_sort_lazy(&matrices[i], false);
+    //         for (size_t j = 0; j < matrices[i].base_matrices_count; j++) {
+    //             matrix_wise_empty(&acc, &acc, &matrices[i].base_matrices[j], false);
+    //             GrB_free(&matrices[i].base_matrices[j].base);
+    //         }
 
-            outputs[i] = acc.base;
-        }
-        // outputs[i] = matrices[i].base;
-    }
+    //         outputs[i] = acc.base;
+    //     }
+    //     // outputs[i] = matrices[i].base;
+    // }
+
+    GRB_TRY(GrB_mxm(MSrc, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+            MSrc, matrices[0].base, GrB_NULL));
+
+    GRB_TRY(GrB_Matrix_dup(output, MSrc));
 
     LG_FREE_WORK;
     return GrB_SUCCESS;
