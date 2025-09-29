@@ -107,7 +107,7 @@
     }                                                                                   \
 }
 
-#define OPT_TRIVIAL 1
+#define OPT_TRIVIAL 1 << 0
 
 // LAGraph_CFL_reachability_multsrc: Optimized Multiple-Source Context-Free
 // Language Reachability Matrix-Based Algorithm
@@ -382,7 +382,7 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
             const int prod_A = bin_rule.prod_A;
             const int prod_B = bin_rule.prod_B;
 
-            if (opt_mask | OPT_TRIVIAL) {
+            if (opt_mask & OPT_TRIVIAL) {
                 bool m1_is_empty = false;
                 bool m2_is_empty = false;
                 bool temp1_is_empty = false;
