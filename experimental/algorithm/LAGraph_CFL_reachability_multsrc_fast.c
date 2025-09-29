@@ -375,6 +375,95 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
         changed = false;
         for (size_t i = 0; i < bin_rules_count; i++) {
             LAGraph_rule_WCNF bin_rule = rules[bin_rules[i]];
+
+            if (opt_mask | OPT_TRIVIAL) {
+                bool m1_is_empty = false;
+                bool temp1_is_empty = false;
+                bool a_is_empty = false;
+
+                if (t_src_is_empty[bin_rule.nonterm] || t_is_empty[bin_rule.prod_A]) {
+                    // GRB_TRY(GrB_Matrix_clear(M1));
+                    m1_is_empty = true;
+                } else {
+                    GRB_TRY(GrB_mxm(M1, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+                            TSrc[bin_rule.nonterm], T[bin_rule.prod_A], GrB_NULL));
+                }
+
+                // GRB_TRY(GrB_mxm(M1, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+                //             TSrc[bin_rule.nonterm], T[bin_rule.prod_A], GrB_NULL));
+
+                GRB_TRY(GrB_eWiseAdd(T[bin_rule.nonterm], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+                            T[bin_rule.nonterm], dT[bin_rule.nonterm], GrB_NULL));
+
+                GRB_TRY(GrB_mxm(M2, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+                            TSrc[bin_rule.nonterm], dT[bin_rule.prod_A], GrB_NULL));
+
+                if (m1_is_empty) {
+                    temp1_is_empty = true;
+                    // GRB_TRY(GrB_Matrix_clear(Temp1));
+                } else {
+                    GRB_TRY(GrB_mxm(Temp1, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+                                M1, dT[bin_rule.prod_B], GrB_NULL));
+                }
+
+                GRB_TRY(GrB_mxm(Temp2, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+                            M2, T[bin_rule.prod_B], GrB_NULL));
+
+
+                if (temp1_is_empty) {
+                    GRB_TRY(GrB_Matrix_dup(&dT[bin_rule.nonterm], Temp2));
+                } else {
+                    GRB_TRY(GrB_eWiseAdd(dT[bin_rule.nonterm], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+                        Temp1, Temp2, GrB_NULL));
+                }
+
+                GRB_TRY(GrB_eWiseAdd(dT[bin_rule.nonterm], GrB_NULL, GrB_NULL, GrB_MINUS_BOOL,
+                            dT[bin_rule.nonterm], T[bin_rule.nonterm], GrB_NULL));
+
+
+                // Update source vertices matrix to find appropriate paths only
+                // M[i, j] == 1 => A[j, j] == 1
+
+                if (m1_is_empty) {
+                    a_is_empty = true;
+                } else {
+                    GRB_TRY(GrB_vxm(a, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL, ones_vec, M1, GrB_NULL));
+                    GRB_TRY(GrB_Matrix_diag(&A, a, 0));
+                }
+
+                GRB_TRY(GrB_eWiseAdd(TSrc[bin_rule.prod_A], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+                            TSrc[bin_rule.prod_A], TSrc[bin_rule.nonterm], GrB_NULL));
+
+                if (!a_is_empty && t_src_is_empty[bin_rule.prod_B]) {
+                    GRB_TRY(GrB_Matrix_dup(&TSrc[bin_rule.prod_B], A));
+                } else if (!a_is_empty && !t_src_is_empty[bin_rule.prod_B]) {
+                    GRB_TRY(GrB_eWiseAdd(TSrc[bin_rule.prod_B], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+                        TSrc[bin_rule.prod_B], A, GrB_NULL));
+                }
+
+                // Check if any of the matrices changed. If not, job is done.
+                GrB_Index nnz_T, nnz_TSrc_B, nnz_TSrc_C;
+
+                GRB_TRY(GrB_Matrix_nvals(&nnz_T, T[bin_rule.nonterm]));
+                GRB_TRY(GrB_Matrix_nvals(&nnz_TSrc_B, TSrc[bin_rule.prod_A]));
+                GRB_TRY(GrB_Matrix_nvals(&nnz_TSrc_C, TSrc[bin_rule.prod_B]));
+
+                if (nnz_T != 0) t_is_empty[bin_rule.nonterm] = false;
+                if (nnz_TSrc_B != 0) t_src_is_empty[bin_rule.prod_A] = false;
+                if (nnz_TSrc_C != 0) t_src_is_empty[bin_rule.prod_B] = false;
+
+                changed = changed || (nnzs_T[bin_rule.nonterm] != nnz_T);
+                changed = changed || (nnzs_TSrc_B[bin_rule.prod_A] != nnz_TSrc_B);
+                changed = changed || (nnzs_TSrc_C[bin_rule.prod_B] != nnz_TSrc_C);
+
+                nnzs_T[bin_rule.nonterm] = nnz_T;
+                nnzs_TSrc_B[bin_rule.prod_A] = nnz_TSrc_B;
+                nnzs_TSrc_C[bin_rule.prod_B] = nnz_TSrc_C;
+
+                    continue;
+            }
+            // go here if OPT_TRIVIAL is not set
+
             // #ifdef DEBUG_CFL_REACHABILITY
             // printf("Rule: ");
             // PRINT_RULE(bin_rule)
