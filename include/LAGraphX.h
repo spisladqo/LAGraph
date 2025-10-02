@@ -1162,55 +1162,55 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
 
 typedef struct {
     GrB_Matrix base;
-} GrB_CFL_Opt_Matrix;
+} LAGraph_CFL_Opt_Matrix;
 
-GrB_Info GrB_CFL_Opt_mxm(
-    GrB_CFL_Opt_Matrix *C,
+GrB_Info LAGraph_CFL_Opt_mxm(
+    LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp accum,
     const GrB_Semiring semiring,
     const bool swap_operands,
     const int8_t opt_mask,
-    const GrB_CFL_Opt_Matrix A,
-    const GrB_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix A,
+    const LAGraph_CFL_Opt_Matrix B
 );
 
-static GrB_Info GrB_CFL_Opt_mxm_empty(
-    GrB_CFL_Opt_Matrix *C,
+static GrB_Info LAGraph_CFL_Opt_mxm_empty(
+    LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp accum,
     const GrB_Semiring semiring,
     const bool swap_operands,
-    const GrB_CFL_Opt_Matrix A,
-    const GrB_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix A,
+    const LAGraph_CFL_Opt_Matrix B
 );
 
-GrB_Info GrB_CFL_Opt_iadd(
-    GrB_CFL_Opt_Matrix *C,
+GrB_Info LAGraph_CFL_Opt_iadd(
+    LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const int8_t opt_mask,
-    const GrB_CFL_Opt_Matrix A,
-    const GrB_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix A,
+    const LAGraph_CFL_Opt_Matrix B
 );
 
-GrB_Info GrB_CFL_Opt_iadd_empty(
-    GrB_CFL_Opt_Matrix *C,
+GrB_Info LAGraph_CFL_Opt_iadd_empty(
+    LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
-    const GrB_CFL_Opt_Matrix A,
-    const GrB_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix A,
+    const LAGraph_CFL_Opt_Matrix B
 );
 
-GrB_Info GrB_CFL_Opt_rsub(
-    GrB_CFL_Opt_Matrix *C,
+GrB_Info LAGraph_CFL_Opt_rsub(
+    LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const int8_t opt_mask,
-    const GrB_CFL_Opt_Matrix A,
-    const GrB_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix A,
+    const LAGraph_CFL_Opt_Matrix B
 );
 
-GrB_Info GrB_CFL_Opt_rsub_empty(
-    GrB_CFL_Opt_Matrix *C,
+GrB_Info LAGraph_CFL_Opt_rsub_empty(
+    LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
-    const GrB_CFL_Opt_Matrix A,
-    const GrB_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix A,
+    const LAGraph_CFL_Opt_Matrix B
 );
 
 //------------------------------------------------------------------------------

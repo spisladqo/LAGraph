@@ -19,30 +19,30 @@
 #include "LG_internal.h"
 #include <LAGraphX.h>
 
-GrB_Info GrB_CFL_Opt_mxm(
-    GrB_CFL_Opt_Matrix *C,
+GrB_Info LAGraph_CFL_Opt_mxm(
+    LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp accum,
     const GrB_Semiring semiring,
     const bool swap_operands,
     const int8_t opt_mask,
-    const GrB_CFL_Opt_Matrix A,
-    const GrB_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix A,
+    const LAGraph_CFL_Opt_Matrix B
 ) {
 
     if (opt_mask | CFL_OPT_EMPTY) {
-        return GrB_CFL_Opt_mxm_empty(C, accum, semiring, swap_operands, A, B);
+        return LAGraph_CFL_Opt_mxm_empty(C, accum, semiring, swap_operands, A, B);
     }
 
     return GrB_mxm(C->base, GrB_NULL, GrB_NULL, semiring, A.base, B.base, GrB_NULL);
 }
 
-static GrB_Info GrB_CFL_Opt_mxm_empty(
-    GrB_CFL_Opt_Matrix *C,
+static GrB_Info LAGraph_CFL_Opt_mxm_empty(
+    LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp accum,
     const GrB_Semiring semiring,
     const bool swap_operands,
-    const GrB_CFL_Opt_Matrix A,
-    const GrB_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix A,
+    const LAGraph_CFL_Opt_Matrix B
 ) {
     GrB_Index nvalsA, nvalsB;
     GrB_Matrix_nvals(&nvalsA, A.base);
@@ -59,26 +59,26 @@ static GrB_Info GrB_CFL_Opt_mxm_empty(
 }
 
 
-GrB_Info GrB_CFL_Opt_iadd(
-    GrB_CFL_Opt_Matrix *C,
+GrB_Info LAGraph_CFL_Opt_iadd(
+    LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const int8_t opt_mask,
-    const GrB_CFL_Opt_Matrix A,
-    const GrB_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix A,
+    const LAGraph_CFL_Opt_Matrix B
 ) {
     if (opt_mask | CFL_OPT_EMPTY) {
-        return GrB_CFL_Opt_iadd_empty(C, op, A, B);
+        return LAGraph_CFL_Opt_iadd_empty(C, op, A, B);
     }
 
     return GrB_eWiseAdd(C->base, GrB_NULL, GrB_NULL, op, A.base, B.base, GrB_NULL);
 }
 
 
-GrB_Info GrB_CFL_Opt_iadd_empty(
-    GrB_CFL_Opt_Matrix *C,
+GrB_Info LAGraph_CFL_Opt_iadd_empty(
+    LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
-    const GrB_CFL_Opt_Matrix A,
-    const GrB_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix A,
+    const LAGraph_CFL_Opt_Matrix B
 ) {
     GrB_Index nvalsA, nvalsB;
     GrB_Matrix_nvals(&nvalsA, A.base);
@@ -92,25 +92,25 @@ GrB_Info GrB_CFL_Opt_iadd_empty(
 }
 
 
-GrB_Info GrB_CFL_Opt_rsub(
-    GrB_CFL_Opt_Matrix *C,
+GrB_Info LAGraph_CFL_Opt_rsub(
+    LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const int8_t opt_mask,
-    const GrB_CFL_Opt_Matrix A,
-    const GrB_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix A,
+    const LAGraph_CFL_Opt_Matrix B
 ) {
     if (opt_mask | CFL_OPT_EMPTY) {
-        return GrB_CFL_Opt_rsub_empty(C, op, A, B);
+        return LAGraph_CFL_Opt_rsub_empty(C, op, A, B);
     }
 
     return GrB_eWiseAdd(C->base, GrB_NULL, GrB_NULL, GrB_MINUS_BOOL, A.base, B.base, GrB_NULL);
 }
 
-GrB_Info GrB_CFL_Opt_rsub_empty(
-    GrB_CFL_Opt_Matrix *C,
+GrB_Info LAGraph_CFL_Opt_rsub_empty(
+    LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
-    const GrB_CFL_Opt_Matrix A,
-    const GrB_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix A,
+    const LAGraph_CFL_Opt_Matrix B
 ) {
     GrB_Index nvalsA, nvalsB;
     GrB_Matrix_nvals(&nvalsA, A.base);
