@@ -378,14 +378,14 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
             const int prod_A = bin_rule.prod_A;
             const int prod_B = bin_rule.prod_B;
 
-            GRB_TRY(GrB_mxm(M1.base, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                        TSrc[nonterm].base, T[prod_A].base, GrB_NULL));
+            GRB_TRY(GrB_CFL_Opt_mxm(M1, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
+                        TSrc[nonterm], T[prod_A]));
 
             GRB_TRY(GrB_eWiseAdd(T[nonterm].base, GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
                         T[nonterm].base, dT[nonterm].base, GrB_NULL));
 
-            GRB_TRY(GrB_mxm(M2.base, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                        TSrc[nonterm].base, dT[prod_A].base, GrB_NULL));
+            GRB_TRY(GrB_CFL_Opt_mxm(M2, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
+                        TSrc[nonterm], dT[prod_A]));
 
             // #ifdef DEBUG_CFL_REACHABILITY
             // printf("After M = TSrc^A * T^B:\n");
@@ -402,11 +402,11 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
             // GRB_TRY(GrB_mxm(T[bin_rule.nonterm], GrB_NULL, acc_op, GxB_ANY_PAIR_BOOL,
             //             M, T[bin_rule.prod_B], GrB_NULL));
 
-            GRB_TRY(GrB_mxm(Temp1.base, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                        M1.base, dT[prod_B].base, GrB_NULL));
+            GRB_TRY(GrB_CFL_Opt_mxm(Temp1, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
+                        M1, dT[prod_B]));
 
-            GRB_TRY(GrB_mxm(Temp2.base, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                        M2.base, T[prod_B].base, GrB_NULL));
+            GRB_TRY(GrB_CFL_Opt_mxm(Temp2, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
+                        M2, T[prod_B]));
 
             GRB_TRY(GrB_eWiseAdd(dT[nonterm].base, GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
                         Temp1.base, Temp2.base, GrB_NULL));
@@ -510,8 +510,8 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     // PRINT_MATRIX(T[0]);
     // #endif
 
-    GRB_TRY(GrB_mxm(MSrc.base, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-            MSrc.base, T[0].base, GrB_NULL));
+    GRB_TRY(GrB_CFL_Opt_mxm(MSrc, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
+            MSrc, T[0]));
 
     // #ifdef DEBUG_CFL_REACHABILITY
     // printf("After MSrc = MSrc * T^S\n");
