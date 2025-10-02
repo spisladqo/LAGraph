@@ -1165,7 +1165,7 @@ typedef struct {
 } GrB_CFL_Opt_Matrix;
 
 GrB_Info GrB_CFL_Opt_mxm(
-    GrB_CFL_Opt_Matrix C,
+    GrB_CFL_Opt_Matrix *C,
     const GrB_BinaryOp accum,
     const GrB_Semiring semiring,
     const bool swap_operands,
@@ -1175,7 +1175,7 @@ GrB_Info GrB_CFL_Opt_mxm(
 );
 
 static GrB_Info GrB_CFL_Opt_mxm_empty(
-    GrB_CFL_Opt_Matrix C,
+    GrB_CFL_Opt_Matrix *C,
     const GrB_BinaryOp accum,
     const GrB_Semiring semiring,
     const bool swap_operands,
@@ -1184,7 +1184,7 @@ static GrB_Info GrB_CFL_Opt_mxm_empty(
 );
 
 GrB_Info GrB_CFL_Opt_iadd(
-    GrB_CFL_Opt_Matrix C,
+    GrB_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const int8_t opt_mask,
     const GrB_CFL_Opt_Matrix A,
@@ -1192,14 +1192,14 @@ GrB_Info GrB_CFL_Opt_iadd(
 );
 
 GrB_Info GrB_CFL_Opt_iadd_empty(
-    GrB_CFL_Opt_Matrix C,
+    GrB_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const GrB_CFL_Opt_Matrix A,
     const GrB_CFL_Opt_Matrix B
 );
 
 GrB_Info GrB_CFL_Opt_rsub(
-    GrB_CFL_Opt_Matrix C,
+    GrB_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const int8_t opt_mask,
     const GrB_CFL_Opt_Matrix A,
@@ -1207,7 +1207,7 @@ GrB_Info GrB_CFL_Opt_rsub(
 );
 
 GrB_Info GrB_CFL_Opt_rsub_empty(
-    GrB_CFL_Opt_Matrix C,
+    GrB_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const GrB_CFL_Opt_Matrix A,
     const GrB_CFL_Opt_Matrix B

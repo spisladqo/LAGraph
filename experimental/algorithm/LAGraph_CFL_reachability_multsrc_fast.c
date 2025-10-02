@@ -149,6 +149,7 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     GrB_CFL_Opt_Matrix *T;
     GrB_CFL_Opt_Matrix *dT;
     GrB_CFL_Opt_Matrix *TSrc;
+    GrB_CFL_Opt_Matrix *Adj;
     GrB_CFL_Opt_Matrix MSrc;
     GrB_CFL_Opt_Matrix M1;
     GrB_CFL_Opt_Matrix M2;
@@ -207,6 +208,7 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     LG_TRY(LAGraph_Calloc((void **) &T, nonterms_count, sizeof(GrB_CFL_Opt_Matrix), msg));
     LG_TRY(LAGraph_Calloc((void **) &dT, nonterms_count, sizeof(GrB_CFL_Opt_Matrix), msg));
     LG_TRY(LAGraph_Calloc((void **) &TSrc, nonterms_count, sizeof(GrB_CFL_Opt_Matrix), msg));
+    LG_TRY(LAGraph_Calloc((void **) &Adj, terms_count, sizeof(GrB_CFL_Opt_Matrix), msg));
 
     GRB_TRY(GrB_Vector_new(&ones_vec, GrB_BOOL, n));
     GRB_TRY(GrB_Vector_assign_BOOL(ones_vec, GrB_NULL, GrB_NULL, true, GrB_ALL, n, NULL));
@@ -215,6 +217,10 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     LG_TRY(LAGraph_Calloc((void **) &nnzs_T, nonterms_count, sizeof(GrB_Index), msg));
     LG_TRY(LAGraph_Calloc((void **) &nnzs_TSrc_B, nonterms_count, sizeof(GrB_Index), msg));
     LG_TRY(LAGraph_Calloc((void **) &nnzs_TSrc_C, nonterms_count, sizeof(GrB_Index), msg));
+
+    for (int32_t i = 0; i < terms_count; i++) {
+        GRB_TRY(GrB_Matrix_dup(&Adj[i].base, adj_matrices[i]));
+    }
 
     // Create nonterms matrices
     for (int32_t i = 0; i < nonterms_count; i++) {
@@ -332,9 +338,9 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     for (size_t i = 0; i < term_rules_count; i++) {
         LAGraph_rule_WCNF term_rule = rules[term_rules[i]];
 
-        GxB_eWiseUnion(
-            T[term_rule.nonterm].base, GrB_NULL, GrB_NULL, GxB_PAIR_BOOL,
-            T[term_rule.nonterm].base, true_scalar, adj_matrices[term_rule.prod_A], true_scalar, GrB_NULL
+        GrB_CFL_Opt_iadd(
+            &T[term_rule.nonterm], GxB_PAIR_BOOL, opt_mask,
+            T[term_rule.nonterm], Adj[term_rule.prod_A]
         );
 
         t_is_empty[term_rule.nonterm] = false;
@@ -349,9 +355,9 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     for (size_t i = 0; i < eps_rules_count; i++) {
         LAGraph_rule_WCNF eps_rule = rules[eps_rules[i]];
 
-        GxB_eWiseUnion (
-            T[eps_rule.nonterm].base, GrB_NULL, GxB_PAIR_BOOL, GxB_PAIR_BOOL,
-            T[eps_rule.nonterm].base, true_scalar, identity_matrix.base, true_scalar, GrB_NULL
+        GrB_CFL_Opt_iadd(
+            &T[eps_rule.nonterm], GxB_PAIR_BOOL, opt_mask,
+            T[eps_rule.nonterm], identity_matrix
         );
 
         t_is_empty[eps_rule.nonterm] = false;
@@ -378,13 +384,13 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
             const int prod_A = bin_rule.prod_A;
             const int prod_B = bin_rule.prod_B;
 
-            GRB_TRY(GrB_CFL_Opt_mxm(M1, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
+            GRB_TRY(GrB_CFL_Opt_mxm(&M1, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
                         TSrc[nonterm], T[prod_A]));
 
-            GRB_TRY(GrB_eWiseAdd(T[nonterm].base, GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                        T[nonterm].base, dT[nonterm].base, GrB_NULL));
+            GRB_TRY(GrB_CFL_Opt_iadd(&T[nonterm], GxB_ANY_BOOL, opt_mask,
+                        T[nonterm], dT[nonterm]));
 
-            GRB_TRY(GrB_CFL_Opt_mxm(M2, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
+            GRB_TRY(GrB_CFL_Opt_mxm(&M2, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
                         TSrc[nonterm], dT[prod_A]));
 
             // #ifdef DEBUG_CFL_REACHABILITY
@@ -402,17 +408,17 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
             // GRB_TRY(GrB_mxm(T[bin_rule.nonterm], GrB_NULL, acc_op, GxB_ANY_PAIR_BOOL,
             //             M, T[bin_rule.prod_B], GrB_NULL));
 
-            GRB_TRY(GrB_CFL_Opt_mxm(Temp1, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
+            GRB_TRY(GrB_CFL_Opt_mxm(&Temp1, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
                         M1, dT[prod_B]));
 
-            GRB_TRY(GrB_CFL_Opt_mxm(Temp2, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
+            GRB_TRY(GrB_CFL_Opt_mxm(&Temp2, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
                         M2, T[prod_B]));
 
-            GRB_TRY(GrB_eWiseAdd(dT[nonterm].base, GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                        Temp1.base, Temp2.base, GrB_NULL));
+            GRB_TRY(GrB_CFL_Opt_iadd(&dT[nonterm], GxB_ANY_BOOL, opt_mask,
+                        Temp1, Temp2));
 
-            GRB_TRY(GrB_eWiseAdd(dT[nonterm].base, GrB_NULL, GrB_NULL, GrB_MINUS_BOOL,
-                        dT[nonterm].base, T[nonterm].base, GrB_NULL));
+            GRB_TRY(GrB_CFL_Opt_rsub(&dT[nonterm], GrB_MINUS_BOOL, opt_mask,
+                        dT[nonterm], T[nonterm]));
 
             // #ifdef DEBUG_CFL_REACHABILITY
             // printf("After T^A = T^A + M * T^C:\n");
@@ -462,11 +468,11 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
             // PRINT_MATRIX(A)
             // #endif
 
-            GRB_TRY(GrB_eWiseAdd(TSrc[prod_A].base, GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                        TSrc[prod_A].base, TSrc[nonterm].base, GrB_NULL));
+            GRB_TRY(GrB_CFL_Opt_iadd(&TSrc[prod_A], GxB_ANY_BOOL, opt_mask,
+                        TSrc[prod_A], TSrc[nonterm]));
 
-            GRB_TRY(GrB_eWiseAdd(TSrc[prod_B].base, GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                TSrc[prod_B].base, A.base, GrB_NULL));
+            GRB_TRY(GrB_CFL_Opt_iadd(&TSrc[prod_B], GxB_ANY_BOOL, opt_mask,
+                TSrc[prod_B], A));
 
             // #ifdef DEBUG_CFL_REACHABILITY
             // printf("After TSrc^C = TSrc^c + A\n");
@@ -510,7 +516,7 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     // PRINT_MATRIX(T[0]);
     // #endif
 
-    GRB_TRY(GrB_CFL_Opt_mxm(MSrc, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
+    GRB_TRY(GrB_CFL_Opt_mxm(&MSrc, GrB_NULL, GxB_ANY_PAIR_BOOL, false, opt_mask,
             MSrc, T[0]));
 
     // #ifdef DEBUG_CFL_REACHABILITY

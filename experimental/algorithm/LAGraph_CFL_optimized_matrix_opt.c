@@ -20,7 +20,7 @@
 #include <LAGraphX.h>
 
 GrB_Info GrB_CFL_Opt_mxm(
-    GrB_CFL_Opt_Matrix C,
+    GrB_CFL_Opt_Matrix *C,
     const GrB_BinaryOp accum,
     const GrB_Semiring semiring,
     const bool swap_operands,
@@ -33,11 +33,11 @@ GrB_Info GrB_CFL_Opt_mxm(
         return GrB_CFL_Opt_mxm_empty(C, accum, semiring, swap_operands, A, B);
     }
 
-    return GrB_INVALID_VALUE;
+    return GrB_mxm(C->base, GrB_NULL, GrB_NULL, semiring, A.base, B.base, GrB_NULL);
 }
 
 static GrB_Info GrB_CFL_Opt_mxm_empty(
-    GrB_CFL_Opt_Matrix C,
+    GrB_CFL_Opt_Matrix *C,
     const GrB_BinaryOp accum,
     const GrB_Semiring semiring,
     const bool swap_operands,
@@ -49,18 +49,18 @@ static GrB_Info GrB_CFL_Opt_mxm_empty(
     GrB_Matrix_nvals(&nvalsB, B.base);
 
     if (nvalsA == 0 || nvalsB == 0) {
-        GrB_Matrix_clear(C.base);
-        return GrB_SUCCESS;
+        return GrB_Matrix_clear(C->base);
     }
     if (swap_operands) {
-        return GrB_mxm(C.base, GrB_NULL, accum, semiring, B.base, A.base, GrB_NULL);
+        return GrB_mxm(C->base, GrB_NULL, accum, semiring, B.base, A.base, GrB_NULL);
     }
-    return GrB_mxm(C.base, GrB_NULL, accum, semiring, A.base, B.base, GrB_NULL);
+
+    return GrB_mxm(C->base, GrB_NULL, accum, semiring, A.base, B.base, GrB_NULL);
 }
 
 
 GrB_Info GrB_CFL_Opt_iadd(
-    GrB_CFL_Opt_Matrix C,
+    GrB_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const int8_t opt_mask,
     const GrB_CFL_Opt_Matrix A,
@@ -70,11 +70,12 @@ GrB_Info GrB_CFL_Opt_iadd(
         return GrB_CFL_Opt_iadd_empty(C, op, A, B);
     }
 
-    return GrB_INVALID_VALUE;
+    return GrB_eWiseAdd(C->base, GrB_NULL, GrB_NULL, op, A.base, B.base, GrB_NULL);
 }
 
+
 GrB_Info GrB_CFL_Opt_iadd_empty(
-    GrB_CFL_Opt_Matrix C,
+    GrB_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const GrB_CFL_Opt_Matrix A,
     const GrB_CFL_Opt_Matrix B
@@ -83,30 +84,30 @@ GrB_Info GrB_CFL_Opt_iadd_empty(
     GrB_Matrix_nvals(&nvalsA, A.base);
     GrB_Matrix_nvals(&nvalsB, B.base);
 
-    if (nvalsA != 0 && nvalsB != 0) {
-        return GrB_eWiseAdd(C.base, GrB_NULL, GrB_NULL, GxB_ANY_BOOL, A.base, B.base, GrB_NULL);
+    if (nvalsB != 0) {
+        return GrB_eWiseAdd(C->base, GrB_NULL, GrB_NULL, GxB_ANY_BOOL, A.base, B.base, GrB_NULL);
     }
 
-    return GrB_SUCCESS;
+    return GrB_Matrix_dup(&C->base, A.base);
 }
 
 
 GrB_Info GrB_CFL_Opt_rsub(
-    GrB_CFL_Opt_Matrix C,
+    GrB_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const int8_t opt_mask,
     const GrB_CFL_Opt_Matrix A,
     const GrB_CFL_Opt_Matrix B
 ) {
     if (opt_mask | CFL_OPT_EMPTY) {
-        return GrB_CFL_Opt_rsub_empty(C, op,A, B);
+        return GrB_CFL_Opt_rsub_empty(C, op, A, B);
     }
 
-    return GrB_INVALID_VALUE;
+    return GrB_eWiseAdd(C->base, GrB_NULL, GrB_NULL, GrB_MINUS_BOOL, A.base, B.base, GrB_NULL);
 }
 
 GrB_Info GrB_CFL_Opt_rsub_empty(
-    GrB_CFL_Opt_Matrix C,
+    GrB_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const GrB_CFL_Opt_Matrix A,
     const GrB_CFL_Opt_Matrix B
@@ -116,7 +117,8 @@ GrB_Info GrB_CFL_Opt_rsub_empty(
     GrB_Matrix_nvals(&nvalsB, B.base);
 
     if (nvalsA == 0 || nvalsB == 0) {
-        return GrB_Matrix_dup(&C.base, B.base);
+        return GrB_Matrix_dup(&C->base, A.base);
     }
-    return GrB_eWiseAdd(C.base, GrB_NULL, GrB_NULL, GrB_MINUS_BOOL, A.base, B.base, GrB_NULL);
+
+    return GrB_eWiseAdd(C->base, GrB_NULL, GrB_NULL, GrB_MINUS_BOOL, A.base, B.base, GrB_NULL);
 }
