@@ -108,6 +108,7 @@
 }
 
 #define OPT_TRIVIAL 1 << 0
+#define OPT_FORMAT 1 << 1
 
 // LAGraph_CFL_reachability_multsrc: Optimized Multiple-Source Context-Free
 // Language Reachability Matrix-Based Algorithm
@@ -135,10 +136,9 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
                                     // the terminal corresponding to index 't' (where t is
                                     // in the range [0, terms_count - 1]).
     GrB_Index *src,                 // Array of source vertices
-    // These parameters will become unsigned
-    int32_t src_count,              // The total number of source vertices
-    int32_t terms_count,            // The total number of terminal symbols in the CFG.
-    int32_t nonterms_count,         // The total number of non-terminal symbols in the CFG.
+    size_t src_count,               // The total number of source vertices
+    size_t terms_count,             // The total number of terminal symbols in the CFG.
+    size_t nonterms_count,          // The total number of non-terminal symbols in the CFG.
     const LAGraph_rule_WCNF *rules, // The rules of the CFG.
     size_t rules_count,             // The total number of rules in the CFG.
     char *msg,                      // Message string for error reporting.
@@ -167,11 +167,7 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     GrB_Scalar true_scalar;
     GrB_Vector ones_vec;
 
-    // Will change the interface and omit this check in the future
-    if (nonterms_count < 0 || terms_count < 0)
-        return GrB_INVALID_VALUE;
-
-    if (!nonterms_count || !rules_count)
+    if (!nonterms_count || !terms_count || !rules_count)
         return GrB_INVALID_VALUE;
 
     bool t_is_empty[nonterms_count]; // t_is_empty[i] == true <=> T[i] is empty
@@ -381,6 +377,7 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
             const int nonterm = bin_rule.nonterm;
             const int prod_A = bin_rule.prod_A;
             const int prod_B = bin_rule.prod_B;
+
 
             if (opt_mask & OPT_TRIVIAL) {
                 bool m1_is_empty = false;
