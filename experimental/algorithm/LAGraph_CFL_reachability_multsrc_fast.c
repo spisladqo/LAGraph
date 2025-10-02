@@ -34,8 +34,8 @@
 #define LG_FREE_ALL                                                                      \
     {                                                                                    \
         for (size_t i = 0; i < nonterms_count; i++) {                                    \
-            GrB_free(&T[i]);                                                             \
-            GrB_free(&TSrc[i]);                                                          \
+            GrB_free(&T[i].base);                                                             \
+            GrB_free(&TSrc[i].base);                                                          \
         }                                                                                \
                                                                                          \
         LG_FREE_WORK;                                                                    \
@@ -146,18 +146,18 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
 )
 {
     // Declare workspace and clear the msg string, if not NULL
-    GrB_Matrix *T;
-    GrB_Matrix *dT;
-    GrB_Matrix *TSrc;
-    GrB_Matrix MSrc;
-    GrB_Matrix M1;
-    GrB_Matrix M2;
-    GrB_Matrix Temp1;
-    GrB_Matrix Temp2;
-    GrB_Matrix A;
+    GrB_CFL_Opt_Matrix *T;
+    GrB_CFL_Opt_Matrix *dT;
+    GrB_CFL_Opt_Matrix *TSrc;
+    GrB_CFL_Opt_Matrix MSrc;
+    GrB_CFL_Opt_Matrix M1;
+    GrB_CFL_Opt_Matrix M2;
+    GrB_CFL_Opt_Matrix Temp1;
+    GrB_CFL_Opt_Matrix Temp2;
+    GrB_CFL_Opt_Matrix A;
+    GrB_CFL_Opt_Matrix identity_matrix;
     GrB_Vector a;
     GrB_Index n; // number of vertices in the graph
-    GrB_Matrix identity_matrix = NULL;
     GrB_Index *nnzs_T = NULL;
     GrB_Index *nnzs_TSrc_B = NULL;
     GrB_Index *nnzs_TSrc_C = NULL;
@@ -204,13 +204,13 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     GrB_Scalar_new(&true_scalar, GrB_BOOL);
     GrB_Scalar_setElement_BOOL(true_scalar, true);
 
-    LG_TRY(LAGraph_Calloc((void **) &T, nonterms_count, sizeof(GrB_Matrix), msg));
-    LG_TRY(LAGraph_Calloc((void **) &dT, nonterms_count, sizeof(GrB_Matrix), msg));
-    LG_TRY(LAGraph_Calloc((void **) &TSrc, nonterms_count, sizeof(GrB_Matrix), msg));
+    LG_TRY(LAGraph_Calloc((void **) &T, nonterms_count, sizeof(GrB_CFL_Opt_Matrix), msg));
+    LG_TRY(LAGraph_Calloc((void **) &dT, nonterms_count, sizeof(GrB_CFL_Opt_Matrix), msg));
+    LG_TRY(LAGraph_Calloc((void **) &TSrc, nonterms_count, sizeof(GrB_CFL_Opt_Matrix), msg));
 
     GRB_TRY(GrB_Vector_new(&ones_vec, GrB_BOOL, n));
     GRB_TRY(GrB_Vector_assign_BOOL(ones_vec, GrB_NULL, GrB_NULL, true, GrB_ALL, n, NULL));
-    GRB_TRY(GrB_Matrix_diag(&identity_matrix, ones_vec, 0));
+    GRB_TRY(GrB_Matrix_diag(&identity_matrix.base, ones_vec, 0));
 
     LG_TRY(LAGraph_Calloc((void **) &nnzs_T, nonterms_count, sizeof(GrB_Index), msg));
     LG_TRY(LAGraph_Calloc((void **) &nnzs_TSrc_B, nonterms_count, sizeof(GrB_Index), msg));
@@ -218,27 +218,27 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
 
     // Create nonterms matrices
     for (int32_t i = 0; i < nonterms_count; i++) {
-        GRB_TRY(GrB_Matrix_new(&T[i], GrB_BOOL, n, n));
-        GRB_TRY(GrB_Matrix_new(&dT[i], GrB_BOOL, n, n));
-        GRB_TRY(GrB_Matrix_new(&TSrc[i], GrB_BOOL, n, n));
+        GRB_TRY(GrB_Matrix_new(&T[i].base, GrB_BOOL, n, n));
+        GRB_TRY(GrB_Matrix_new(&dT[i].base, GrB_BOOL, n, n));
+        GRB_TRY(GrB_Matrix_new(&TSrc[i].base, GrB_BOOL, n, n));
         t_is_empty[i] = true;
         t_src_is_empty[i] = true;
         dt_is_empty[i] = true;
     }
 
     for (int32_t i = 0; i < src_count; i++) {
-        GrB_Matrix_setElement(TSrc[0], true, src[i], src[i]);
+        GrB_Matrix_setElement(TSrc[0].base, true, src[i], src[i]);
     }
 
     t_src_is_empty[0] = false;
 
-    GRB_TRY(GrB_Matrix_dup(&MSrc, TSrc[0]));
-    GRB_TRY(GrB_Matrix_new(&A, GrB_BOOL, n, n));
+    GRB_TRY(GrB_Matrix_dup(&MSrc.base, TSrc[0].base));
+    GRB_TRY(GrB_Matrix_new(&A.base, GrB_BOOL, n, n));
     GRB_TRY(GrB_Vector_new(&a, GrB_BOOL, n));
-    GRB_TRY(GrB_Matrix_new(&M1, GrB_BOOL, n, n));
-    GRB_TRY(GrB_Matrix_new(&M2, GrB_BOOL, n, n));
-    GRB_TRY(GrB_Matrix_new(&Temp1, GrB_BOOL, n, n));
-    GRB_TRY(GrB_Matrix_new(&Temp2, GrB_BOOL, n, n));
+    GRB_TRY(GrB_Matrix_new(&M1.base, GrB_BOOL, n, n));
+    GRB_TRY(GrB_Matrix_new(&M2.base, GrB_BOOL, n, n));
+    GRB_TRY(GrB_Matrix_new(&Temp1.base, GrB_BOOL, n, n));
+    GRB_TRY(GrB_Matrix_new(&Temp2.base, GrB_BOOL, n, n));
 
     // #ifdef DEBUG_CFL_REACHABILITY
     // printf("MSrc:\n");
@@ -333,8 +333,8 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
         LAGraph_rule_WCNF term_rule = rules[term_rules[i]];
 
         GxB_eWiseUnion(
-            T[term_rule.nonterm], GrB_NULL, GrB_NULL, GxB_PAIR_BOOL,
-            T[term_rule.nonterm], true_scalar, adj_matrices[term_rule.prod_A], true_scalar, GrB_NULL
+            T[term_rule.nonterm].base, GrB_NULL, GrB_NULL, GxB_PAIR_BOOL,
+            T[term_rule.nonterm].base, true_scalar, adj_matrices[term_rule.prod_A], true_scalar, GrB_NULL
         );
 
         t_is_empty[term_rule.nonterm] = false;
@@ -350,8 +350,8 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
         LAGraph_rule_WCNF eps_rule = rules[eps_rules[i]];
 
         GxB_eWiseUnion (
-            T[eps_rule.nonterm],GrB_NULL,GxB_PAIR_BOOL,GxB_PAIR_BOOL,
-            T[eps_rule.nonterm],true_scalar,identity_matrix,true_scalar,GrB_NULL
+            T[eps_rule.nonterm].base, GrB_NULL, GxB_PAIR_BOOL, GxB_PAIR_BOOL,
+            T[eps_rule.nonterm].base, true_scalar, identity_matrix.base, true_scalar, GrB_NULL
         );
 
         t_is_empty[eps_rule.nonterm] = false;
@@ -364,7 +364,7 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     }
 
     for (int32_t i = 0; i < nonterms_count; i++) {
-        GRB_TRY(GrB_Matrix_dup(&dT[i], T[i]));
+        GRB_TRY(GrB_Matrix_dup(&dT[i].base, T[i].base));
         dt_is_empty[i] = false;
     }
 
@@ -378,144 +378,14 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
             const int prod_A = bin_rule.prod_A;
             const int prod_B = bin_rule.prod_B;
 
+            GRB_TRY(GrB_mxm(M1.base, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+                        TSrc[nonterm].base, T[prod_A].base, GrB_NULL));
 
-            if (opt_mask & OPT_TRIVIAL) {
-                bool m1_is_empty = false;
-                bool m2_is_empty = false;
-                bool temp1_is_empty = false;
-                bool temp2_is_empty = false;
-                bool a_is_empty = false;
+            GRB_TRY(GrB_eWiseAdd(T[nonterm].base, GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+                        T[nonterm].base, dT[nonterm].base, GrB_NULL));
 
-                if (t_src_is_empty[nonterm] || t_is_empty[prod_A]) {
-                    m1_is_empty = true;
-                } else {
-                    GRB_TRY(GrB_mxm(M1, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                            TSrc[nonterm], T[prod_A], GrB_NULL));
-                }
-
-                if (!t_is_empty[nonterm] && !dt_is_empty[nonterm]) {
-                    GRB_TRY(GrB_eWiseAdd(T[nonterm], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                            T[nonterm], dT[nonterm], GrB_NULL));
-                    t_is_empty[nonterm] = false;
-                } else if (t_is_empty[nonterm] && !dt_is_empty[nonterm]) {
-                    GRB_TRY(GrB_Matrix_dup(&T[nonterm], dT[nonterm]));
-                    t_is_empty[nonterm] = false;
-                }
-
-                if (t_src_is_empty[nonterm] || dt_is_empty[prod_A]) {
-                    m2_is_empty = true;
-                } else {
-                    GRB_TRY(GrB_mxm(M2, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                            TSrc[nonterm], dT[prod_A], GrB_NULL));
-                }
-
-                if (m1_is_empty || dt_is_empty[prod_B]) {
-                    temp1_is_empty = true;
-                } else {
-                    GRB_TRY(GrB_mxm(Temp1, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                            M1, dT[prod_B], GrB_NULL));
-                }
-
-                if (m2_is_empty || t_is_empty[prod_B]) {
-                    temp2_is_empty = true;
-                } else {
-                    GRB_TRY(GrB_mxm(Temp2, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                            M2, T[prod_B], GrB_NULL));
-                }
-
-                if (!temp1_is_empty && !temp2_is_empty) {
-                    GRB_TRY(GrB_eWiseAdd(dT[nonterm], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                            Temp1, Temp2, GrB_NULL));
-                    dt_is_empty[nonterm] = false;
-                } else if (temp1_is_empty && !temp2_is_empty) {
-                    GRB_TRY(GrB_Matrix_dup(&dT[nonterm], Temp2));
-                    dt_is_empty[nonterm] = false;
-                } else if (!temp1_is_empty && temp2_is_empty) {
-                    GRB_TRY(GrB_Matrix_dup(&dT[nonterm], Temp1));
-                    dt_is_empty[nonterm] = false;
-                }
-
-                if (!dt_is_empty[nonterm] && !t_is_empty[nonterm]) {
-                    GRB_TRY(GrB_eWiseAdd(dT[nonterm], GrB_NULL, GrB_NULL, GrB_MINUS_BOOL,
-                            dT[nonterm], T[nonterm], GrB_NULL));
-                } else if (dt_is_empty[nonterm] && !t_is_empty[nonterm]) {
-                    GRB_TRY(GrB_Matrix_dup(&dT[nonterm], T[nonterm]));
-                    dt_is_empty[nonterm] = false;
-                }
-
-                // Update source vertices matrix to find appropriate paths only
-                // M[i, j] == 1 => A[j, j] == 1
-
-                if (m1_is_empty) {
-                    a_is_empty = true;
-                } else {
-                    GRB_TRY(GrB_vxm(a, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL, ones_vec, M1, GrB_NULL));
-                    GRB_TRY(GrB_Matrix_diag(&A, a, 0));
-                }
-
-                if (!t_src_is_empty[prod_A] && !t_src_is_empty[nonterm]) {
-                    GRB_TRY(GrB_eWiseAdd(TSrc[prod_A], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                            TSrc[prod_A], TSrc[nonterm], GrB_NULL));
-                } else if (t_src_is_empty[prod_A] && !t_src_is_empty[nonterm]) {
-                    GRB_TRY(GrB_Matrix_dup(&TSrc[prod_A], TSrc[nonterm]));
-                    t_src_is_empty[prod_A] = false;
-                }
-
-                if (!a_is_empty && !t_src_is_empty[prod_B]) {
-                    GRB_TRY(GrB_eWiseAdd(TSrc[prod_B], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                            TSrc[prod_B], A, GrB_NULL));
-                } else if (!a_is_empty && t_src_is_empty[prod_B]) {
-                    GRB_TRY(GrB_Matrix_dup(&TSrc[prod_B], A));
-                    t_src_is_empty[prod_B] = false;
-                }
-
-                // Check if any of the matrices changed. If not, job is done.
-                GrB_Index nnz_T, nnz_TSrc_B, nnz_TSrc_C;
-                GrB_Index nnz_dT; // For optimization, no need to check if changed
-
-                GRB_TRY(GrB_Matrix_nvals(&nnz_T, T[nonterm]));
-                GRB_TRY(GrB_Matrix_nvals(&nnz_TSrc_B, TSrc[prod_A]));
-                GRB_TRY(GrB_Matrix_nvals(&nnz_TSrc_C, TSrc[prod_B]));
-                GRB_TRY(GrB_Matrix_nvals(&nnz_dT, dT[nonterm]));
-
-                if (nnz_T != 0) t_is_empty[nonterm] = false;
-                if (nnz_TSrc_B != 0) t_src_is_empty[prod_A] = false;
-                if (nnz_TSrc_C != 0) t_src_is_empty[prod_B] = false;
-                if (nnz_dT != 0) dt_is_empty[nonterm] = false;
-
-                changed = changed || (nnzs_T[nonterm] != nnz_T);
-                changed = changed || (nnzs_TSrc_B[prod_A] != nnz_TSrc_B);
-                changed = changed || (nnzs_TSrc_C[prod_B] != nnz_TSrc_C);
-
-                nnzs_T[nonterm] = nnz_T;
-                nnzs_TSrc_B[prod_A] = nnz_TSrc_B;
-                nnzs_TSrc_C[prod_B] = nnz_TSrc_C;
-
-                continue;
-            }
-            // go here if OPT_TRIVIAL is not set
-
-            // #ifdef DEBUG_CFL_REACHABILITY
-            // printf("Rule: ");
-            // PRINT_RULE(bin_rule)
-            // #endif
-
-            // #ifdef DEBUG_CFL_REACHABILITY
-            // printf("Before M = TSrc^A * T^B:\n");
-            // printf("TSrc^A:\n");
-            // PRINT_MATRIX(TSrc[bin_rule.nonterm]);
-            // printf("T^B:\n");
-            // PRINT_MATRIX(T[bin_rule.prod_A]);
-            // #endif
-
-            GRB_TRY(GrB_mxm(M1, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                        TSrc[nonterm], T[prod_A], GrB_NULL));
-
-            GRB_TRY(GrB_eWiseAdd(T[nonterm], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                        T[nonterm], dT[nonterm], GrB_NULL));
-
-            GRB_TRY(GrB_mxm(M2, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                        TSrc[nonterm], dT[prod_A], GrB_NULL));
+            GRB_TRY(GrB_mxm(M2.base, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+                        TSrc[nonterm].base, dT[prod_A].base, GrB_NULL));
 
             // #ifdef DEBUG_CFL_REACHABILITY
             // printf("After M = TSrc^A * T^B:\n");
@@ -532,17 +402,17 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
             // GRB_TRY(GrB_mxm(T[bin_rule.nonterm], GrB_NULL, acc_op, GxB_ANY_PAIR_BOOL,
             //             M, T[bin_rule.prod_B], GrB_NULL));
 
-            GRB_TRY(GrB_mxm(Temp1, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                        M1, dT[prod_B], GrB_NULL));
+            GRB_TRY(GrB_mxm(Temp1.base, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+                        M1.base, dT[prod_B].base, GrB_NULL));
 
-            GRB_TRY(GrB_mxm(Temp2, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-                        M2, T[prod_B], GrB_NULL));
+            GRB_TRY(GrB_mxm(Temp2.base, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+                        M2.base, T[prod_B].base, GrB_NULL));
 
-            GRB_TRY(GrB_eWiseAdd(dT[nonterm], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                        Temp1, Temp2, GrB_NULL));
+            GRB_TRY(GrB_eWiseAdd(dT[nonterm].base, GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+                        Temp1.base, Temp2.base, GrB_NULL));
 
-            GRB_TRY(GrB_eWiseAdd(dT[nonterm], GrB_NULL, GrB_NULL, GrB_MINUS_BOOL,
-                        dT[nonterm], T[nonterm], GrB_NULL));
+            GRB_TRY(GrB_eWiseAdd(dT[nonterm].base, GrB_NULL, GrB_NULL, GrB_MINUS_BOOL,
+                        dT[nonterm].base, T[nonterm].base, GrB_NULL));
 
             // #ifdef DEBUG_CFL_REACHABILITY
             // printf("After T^A = T^A + M * T^C:\n");
@@ -573,8 +443,8 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
             // #endif
 
             // M[i, j] == 1 => A[j, j] == 1
-            GRB_TRY(GrB_vxm(a, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL, ones_vec, M1, GrB_NULL));
-            GRB_TRY(GrB_Matrix_diag(&A, a, 0));
+            GRB_TRY(GrB_vxm(a, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL, ones_vec, M1.base, GrB_NULL));
+            GRB_TRY(GrB_Matrix_diag(&A.base, a, 0));
 
             // #ifdef DEBUG_CFL_REACHABILITY
             // printf("After A = dest(M)\n");
@@ -592,11 +462,11 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
             // PRINT_MATRIX(A)
             // #endif
 
-            GRB_TRY(GrB_eWiseAdd(TSrc[prod_A], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                        TSrc[prod_A], TSrc[nonterm], GrB_NULL));
+            GRB_TRY(GrB_eWiseAdd(TSrc[prod_A].base, GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+                        TSrc[prod_A].base, TSrc[nonterm].base, GrB_NULL));
 
-            GRB_TRY(GrB_eWiseAdd(TSrc[prod_B], GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
-                TSrc[prod_B], A, GrB_NULL));
+            GRB_TRY(GrB_eWiseAdd(TSrc[prod_B].base, GrB_NULL, GrB_NULL, GxB_ANY_BOOL,
+                TSrc[prod_B].base, A.base, GrB_NULL));
 
             // #ifdef DEBUG_CFL_REACHABILITY
             // printf("After TSrc^C = TSrc^c + A\n");
@@ -614,9 +484,9 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
             // Check if any of the matrices changed. If not, job is done.
             GrB_Index nnz_T, nnz_TSrc_B, nnz_TSrc_C;
 
-            GRB_TRY(GrB_Matrix_nvals(&nnz_T, T[nonterm]));
-            GRB_TRY(GrB_Matrix_nvals(&nnz_TSrc_B, TSrc[prod_A]));
-            GRB_TRY(GrB_Matrix_nvals(&nnz_TSrc_C, TSrc[prod_B]));
+            GRB_TRY(GrB_Matrix_nvals(&nnz_T, T[nonterm].base));
+            GRB_TRY(GrB_Matrix_nvals(&nnz_TSrc_B, TSrc[prod_A].base));
+            GRB_TRY(GrB_Matrix_nvals(&nnz_TSrc_C, TSrc[prod_B].base));
             
             if (nnz_T != 0) t_is_empty[nonterm] = false;
             if (nnz_TSrc_B != 0) t_src_is_empty[prod_A] = false;
@@ -640,8 +510,8 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     // PRINT_MATRIX(T[0]);
     // #endif
 
-    GRB_TRY(GrB_mxm(MSrc, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
-            MSrc, T[0], GrB_NULL));
+    GRB_TRY(GrB_mxm(MSrc.base, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL,
+            MSrc.base, T[0].base, GrB_NULL));
 
     // #ifdef DEBUG_CFL_REACHABILITY
     // printf("After MSrc = MSrc * T^S\n");
@@ -649,7 +519,7 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
     // PRINT_MATRIX(MSrc)
     // #endif
 
-    GRB_TRY(GrB_Matrix_dup(output, MSrc));
+    GRB_TRY(GrB_Matrix_dup(output, MSrc.base));
 
     LG_FREE_ALL;
     return GrB_SUCCESS;
