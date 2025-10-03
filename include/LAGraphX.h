@@ -1180,6 +1180,10 @@ GrB_Info LAGraph_CFL_Opt_Matrix_new(
     GrB_Index ncols
 );
 
+GrB_Info LAGraph_CFL_Opt_Matrix_free(
+    LAGraph_CFL_Opt_Matrix *C
+);
+
 GrB_Info LAGraph_CFL_Opt_Matrix_dup(
     LAGraph_CFL_Opt_Matrix *C,
     const LAGraph_CFL_Opt_Matrix *A

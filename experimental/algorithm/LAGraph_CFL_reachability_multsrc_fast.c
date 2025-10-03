@@ -34,8 +34,8 @@
 #define LG_FREE_ALL                                                                      \
     {                                                                                    \
         for (size_t i = 0; i < nonterms_count; i++) {                                    \
-            GrB_free(&T[i].base);                                                             \
-            GrB_free(&TSrc[i].base);                                                          \
+            LAGraph_CFL_Opt_Matrix_free(&T[i]);                                                             \
+            LAGraph_CFL_Opt_Matrix_free(&TSrc[i]);                                                          \
         }                                                                                \
                                                                                          \
         LG_FREE_WORK;                                                                    \

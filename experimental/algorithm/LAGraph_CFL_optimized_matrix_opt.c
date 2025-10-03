@@ -31,6 +31,21 @@ GrB_Info LAGraph_CFL_Opt_Matrix_new(
     return GrB_SUCCESS;
 }
 
+GrB_Info LAGraph_CFL_Opt_Matrix_free(
+    LAGraph_CFL_Opt_Matrix *C
+) {
+    if (C->format == CFL_FORMAT_ROW) {
+        GrB_free(&C->base_row);
+    } else if (C->format == CFL_FORMAT_COL) {
+        GrB_free(&C->base_col);
+    } else {
+        GrB_free(&C->base_row);
+        GrB_free(&C->base_col);
+    }
+
+    return GrB_SUCCESS;
+}
+
 GrB_Info LAGraph_CFL_Opt_Matrix_dup(
     LAGraph_CFL_Opt_Matrix *C,
     const LAGraph_CFL_Opt_Matrix *A
