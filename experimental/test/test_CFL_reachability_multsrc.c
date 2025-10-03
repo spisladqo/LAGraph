@@ -24,9 +24,9 @@
 #include <stdio.h>
 
 #define run_algorithm()                                                                  \
-    LAGraph_CFL_reachability_multsrc(&output, adj_matrices, src, src_count,              \
+    LAGraph_CFL_reachability_multsrc_fast(&output, adj_matrices, src, src_count,              \
         grammar.terms_count, grammar.nonterms_count, grammar.rules, grammar.rules_count, \
-        msg)
+        msg, 1)
 
 #define check_error(error)                                                               \
     {                                                                                    \

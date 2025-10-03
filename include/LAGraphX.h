@@ -1160,9 +1160,30 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
 #define CFL_OPT_EMPTY 1 << 0
 #define CFL_OPT_FORMAT 1 << 1
 
+enum CFL_Matrix_format {
+    CFL_FORMAT_ROW,
+    CFL_FORMAT_COL,
+    CFL_FORMAT_BOTH_BASEISROW,
+    CFL_FORMAT_BOTH_BASEISCOL,
+};
+
 typedef struct {
     GrB_Matrix base;
+    GrB_Matrix base_row;
+    GrB_Matrix base_col;
+    enum CFL_Matrix_format format;
 } LAGraph_CFL_Opt_Matrix;
+
+GrB_Info LAGraph_CFL_Opt_Matrix_new(
+    LAGraph_CFL_Opt_Matrix *C,
+    GrB_Index nrows,
+    GrB_Index ncols
+);
+
+GrB_Info LAGraph_CFL_Opt_Matrix_dup(
+    LAGraph_CFL_Opt_Matrix *C,
+    const LAGraph_CFL_Opt_Matrix *A
+);
 
 GrB_Info LAGraph_CFL_Opt_mxm(
     LAGraph_CFL_Opt_Matrix *C,
@@ -1170,8 +1191,8 @@ GrB_Info LAGraph_CFL_Opt_mxm(
     const GrB_Semiring semiring,
     const bool swap_operands,
     const int8_t opt_mask,
-    const LAGraph_CFL_Opt_Matrix A,
-    const LAGraph_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix *A,
+    const LAGraph_CFL_Opt_Matrix *B
 );
 
 static GrB_Info LAGraph_CFL_Opt_mxm_empty(
@@ -1179,39 +1200,53 @@ static GrB_Info LAGraph_CFL_Opt_mxm_empty(
     const GrB_BinaryOp accum,
     const GrB_Semiring semiring,
     const bool swap_operands,
-    const LAGraph_CFL_Opt_Matrix A,
-    const LAGraph_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix *A,
+    const LAGraph_CFL_Opt_Matrix *B
 );
 
 GrB_Info LAGraph_CFL_Opt_iadd(
     LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const int8_t opt_mask,
-    const LAGraph_CFL_Opt_Matrix A,
-    const LAGraph_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix *A,
+    const LAGraph_CFL_Opt_Matrix *B
 );
 
 GrB_Info LAGraph_CFL_Opt_iadd_empty(
     LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
-    const LAGraph_CFL_Opt_Matrix A,
-    const LAGraph_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix *A,
+    const LAGraph_CFL_Opt_Matrix *B
+);
+
+GrB_Info LAGraph_CFL_Opt_iadd_format(
+    LAGraph_CFL_Opt_Matrix *C,
+    const GrB_BinaryOp op,
+    const LAGraph_CFL_Opt_Matrix *A,
+    const LAGraph_CFL_Opt_Matrix *B
 );
 
 GrB_Info LAGraph_CFL_Opt_rsub(
     LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
     const int8_t opt_mask,
-    const LAGraph_CFL_Opt_Matrix A,
-    const LAGraph_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix *A,
+    const LAGraph_CFL_Opt_Matrix *B
 );
 
 GrB_Info LAGraph_CFL_Opt_rsub_empty(
     LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
-    const LAGraph_CFL_Opt_Matrix A,
-    const LAGraph_CFL_Opt_Matrix B
+    const LAGraph_CFL_Opt_Matrix *A,
+    const LAGraph_CFL_Opt_Matrix *B
 );
+
+// GrB_Info LAGraph_CFL_Opt_rsub_format(
+//     LAGraph_CFL_Opt_Matrix *C,
+//     const GrB_BinaryOp op,
+//     const LAGraph_CFL_Opt_Matrix *A,
+//     const LAGraph_CFL_Opt_Matrix *B
+// );
 
 //------------------------------------------------------------------------------
 // a simple example of an algorithm
