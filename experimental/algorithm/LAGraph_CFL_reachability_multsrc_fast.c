@@ -107,9 +107,6 @@
     }                                                                                   \
 }
 
-#define OPT_TRIVIAL 1 << 0
-#define OPT_FORMAT 1 << 1
-
 // LAGraph_CFL_reachability_multsrc: Optimized Multiple-Source Context-Free
 // Language Reachability Matrix-Based Algorithm
 //
@@ -212,7 +209,7 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
 
     GRB_TRY(GrB_Vector_new(&ones_vec, GrB_BOOL, n));
     GRB_TRY(GrB_Vector_assign_BOOL(ones_vec, GrB_NULL, GrB_NULL, true, GrB_ALL, n, NULL));
-    GRB_TRY(GrB_Matrix_diag(&identity_matrix.base, ones_vec, 0));
+    GRB_TRY(LAGraph_CFL_Opt_Matrix_diag(&identity_matrix, ones_vec, 0));
 
     LG_TRY(LAGraph_Calloc((void **) &nnzs_T, nonterms_count, sizeof(GrB_Index), msg));
     LG_TRY(LAGraph_Calloc((void **) &nnzs_TSrc_B, nonterms_count, sizeof(GrB_Index), msg));
@@ -454,7 +451,7 @@ GrB_Info LAGraph_CFL_reachability_multsrc_fast
 
             // M[i, j] == 1 => A[j, j] == 1
             GRB_TRY(GrB_vxm(a, GrB_NULL, GrB_NULL, GxB_ANY_PAIR_BOOL, ones_vec, M1.base, GrB_NULL));
-            GRB_TRY(GrB_Matrix_diag(&A.base, a, 0));
+            GRB_TRY(LAGraph_CFL_Opt_Matrix_diag(&A, a, 0));
 
             // #ifdef DEBUG_CFL_REACHABILITY
             // printf("After A = dest(M)\n");

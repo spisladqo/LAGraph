@@ -72,6 +72,17 @@ GrB_Info LAGraph_CFL_Opt_Matrix_dup(
     return GrB_SUCCESS;
 }
 
+GrB_Info LAGraph_CFL_Opt_Matrix_diag(
+    LAGraph_CFL_Opt_Matrix *C,
+    const GrB_Vector v,
+    int64_t k
+) {
+    GrB_Matrix_diag(&C->base_row, v, k);
+    C->base = C->base_row;
+    C->format == CFL_FORMAT_ROW;
+    return GrB_SUCCESS;
+}
+
 GrB_Info LAGraph_CFL_Opt_mxm(
     LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp accum,

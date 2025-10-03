@@ -1189,6 +1189,12 @@ GrB_Info LAGraph_CFL_Opt_Matrix_dup(
     const LAGraph_CFL_Opt_Matrix *A
 );
 
+GrB_Info LAGraph_CFL_Opt_Matrix_diag(
+    LAGraph_CFL_Opt_Matrix *C,
+    const GrB_Vector v,
+    int64_t k
+);
+
 GrB_Info LAGraph_CFL_Opt_mxm(
     LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp accum,
