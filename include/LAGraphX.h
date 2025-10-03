@@ -1201,8 +1201,8 @@ GrB_Info LAGraph_CFL_Opt_mxm(
     const GrB_Semiring semiring,
     const bool swap_operands,
     const int8_t opt_mask,
-    const LAGraph_CFL_Opt_Matrix *A,
-    const LAGraph_CFL_Opt_Matrix *B
+    LAGraph_CFL_Opt_Matrix *A,
+    LAGraph_CFL_Opt_Matrix *B
 );
 
 static GrB_Info LAGraph_CFL_Opt_mxm_empty(
@@ -1212,6 +1212,15 @@ static GrB_Info LAGraph_CFL_Opt_mxm_empty(
     const bool swap_operands,
     const LAGraph_CFL_Opt_Matrix *A,
     const LAGraph_CFL_Opt_Matrix *B
+);
+
+static GrB_Info LAGraph_CFL_Opt_mxm_format(
+    LAGraph_CFL_Opt_Matrix *C,
+    const GrB_BinaryOp accum,
+    const GrB_Semiring semiring,
+    const bool swap_operands,
+    LAGraph_CFL_Opt_Matrix *A,
+    LAGraph_CFL_Opt_Matrix *B
 );
 
 GrB_Info LAGraph_CFL_Opt_iadd(
@@ -1251,12 +1260,12 @@ GrB_Info LAGraph_CFL_Opt_rsub_empty(
     const LAGraph_CFL_Opt_Matrix *B
 );
 
-// GrB_Info LAGraph_CFL_Opt_rsub_format(
-//     LAGraph_CFL_Opt_Matrix *C,
-//     const GrB_BinaryOp op,
-//     const LAGraph_CFL_Opt_Matrix *A,
-//     const LAGraph_CFL_Opt_Matrix *B
-// );
+GrB_Info LAGraph_CFL_Opt_rsub_format(
+    LAGraph_CFL_Opt_Matrix *C,
+    const GrB_BinaryOp op,
+    const LAGraph_CFL_Opt_Matrix *A,
+    const LAGraph_CFL_Opt_Matrix *B
+);
 
 //------------------------------------------------------------------------------
 // a simple example of an algorithm

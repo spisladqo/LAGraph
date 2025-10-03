@@ -19,6 +19,8 @@
 #include "LG_internal.h"
 #include <LAGraphX.h>
 
+#define REF_THRESHOLD 3.0
+
 GrB_Info LAGraph_CFL_Opt_Matrix_new(
     LAGraph_CFL_Opt_Matrix *C,
     GrB_Index nrows,
@@ -27,7 +29,6 @@ GrB_Info LAGraph_CFL_Opt_Matrix_new(
     GrB_Matrix_new(&C->base_row, GrB_BOOL, nrows, ncols);
     C->base = C->base_row;
     C->format = CFL_FORMAT_ROW;
-    C->base_col = NULL;
     return GrB_SUCCESS;
 }
 
@@ -89,9 +90,13 @@ GrB_Info LAGraph_CFL_Opt_mxm(
     const GrB_Semiring semiring,
     const bool swap_operands,
     const int8_t opt_mask,
-    const LAGraph_CFL_Opt_Matrix *A,
-    const LAGraph_CFL_Opt_Matrix *B
+    LAGraph_CFL_Opt_Matrix *A,
+    LAGraph_CFL_Opt_Matrix *B
 ) {
+    if (opt_mask | CFL_OPT_FORMAT) {
+        return LAGraph_CFL_Opt_mxm_format(C, accum, semiring, swap_operands, A, B);
+    }
+
     if (opt_mask | CFL_OPT_EMPTY) {
         return LAGraph_CFL_Opt_mxm_empty(C, accum, semiring, swap_operands, A, B);
     }
@@ -125,6 +130,63 @@ static GrB_Info LAGraph_CFL_Opt_mxm_empty(
     return GrB_mxm(C->base, GrB_NULL, accum, semiring, A->base, B->base, GrB_NULL);
 }
 
+static GrB_Info force_format(
+    LAGraph_CFL_Opt_Matrix *C,
+    enum CFL_Matrix_format desired_format
+) {
+    if (C->format == desired_format) {
+        return GrB_SUCCESS;
+    }
+
+    if (C->format == CFL_FORMAT_ROW) {
+        C->base_col = C->base_row;
+        C->base = C->base_col;
+        C->format = CFL_FORMAT_COL;
+        GrB_set(C->base_col, GrB_COLMAJOR, GrB_STORAGE_ORIENTATION_HINT);
+    } else if (C->format == CFL_FORMAT_COL) {
+        C->base_row = C->base_col;
+        C->base = C->base_row;
+        C->format = CFL_FORMAT_ROW;
+        GrB_set(C->base, GrB_ROWMAJOR, GrB_STORAGE_ORIENTATION_HINT);
+    }
+
+    return GrB_SUCCESS;
+}
+
+GrB_Info LAGraph_CFL_Opt_mxm_format(
+    LAGraph_CFL_Opt_Matrix *C,
+    const GrB_BinaryOp accum,
+    const GrB_Semiring semiring,
+    const bool swap_operands,
+    LAGraph_CFL_Opt_Matrix *A,
+    LAGraph_CFL_Opt_Matrix *B
+) {
+    GrB_Index nvalsA, nvalsB;
+    GrB_Matrix_nvals(&nvalsA, A->base);
+    GrB_Matrix_nvals(&nvalsB, B->base);
+
+    GrB_Index left_nvals = swap_operands ? nvalsB : nvalsA;
+    GrB_Index right_nvals = swap_operands ? nvalsA : nvalsB;
+
+    enum CFL_Matrix_format desired_format = CFL_FORMAT_COL;
+    if (left_nvals < right_nvals) {
+        desired_format = CFL_FORMAT_ROW;
+    }
+
+    if (A->format == desired_format || A->format == CFL_FORMAT_BOTH_BASEISROW
+        || A->format == CFL_FORMAT_BOTH_BASEISCOL || nvalsB < nvalsA / REF_THRESHOLD) {
+
+        force_format(A, desired_format); //
+    }
+    force_format(B, desired_format); //
+
+    if (swap_operands) {
+        return GrB_mxm(C->base, GrB_NULL, accum, semiring, B->base, A->base, GrB_NULL);
+    }
+
+    return GrB_mxm(C->base, GrB_NULL, accum, semiring, A->base, B->base, GrB_NULL);
+}
+
 GrB_Info LAGraph_CFL_Opt_iadd(
     LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
@@ -132,6 +194,9 @@ GrB_Info LAGraph_CFL_Opt_iadd(
     const LAGraph_CFL_Opt_Matrix *A,
     const LAGraph_CFL_Opt_Matrix *B
 ) {
+    if (opt_mask | CFL_OPT_FORMAT) {
+        return LAGraph_CFL_Opt_iadd_format(C, op, A, B);
+    }
     if (opt_mask | CFL_OPT_EMPTY) {
         return LAGraph_CFL_Opt_iadd_empty(C, op, A, B);
     }
@@ -156,6 +221,22 @@ GrB_Info LAGraph_CFL_Opt_iadd_empty(
     return GrB_Matrix_dup(&C->base, A->base);
 }
 
+GrB_Info LAGraph_CFL_Opt_iadd_format(
+    LAGraph_CFL_Opt_Matrix *C,
+    const GrB_BinaryOp op,
+    const LAGraph_CFL_Opt_Matrix *A,
+    const LAGraph_CFL_Opt_Matrix *B
+) {
+    if (A->format == CFL_FORMAT_ROW || A->format == CFL_FORMAT_COL) {
+        return GrB_eWiseAdd(C->base, GrB_NULL, GrB_NULL, op, A->base, B->base, GrB_NULL);
+    }
+
+    GrB_eWiseAdd(C->base_row, GrB_NULL, GrB_NULL, op, A->base_row, B->base, GrB_NULL);
+    GrB_eWiseAdd(C->base_col, GrB_NULL, GrB_NULL, op, A->base_col, B->base, GrB_NULL);
+
+    return GrB_SUCCESS;
+}
+
 GrB_Info LAGraph_CFL_Opt_rsub(
     LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
@@ -163,6 +244,9 @@ GrB_Info LAGraph_CFL_Opt_rsub(
     const LAGraph_CFL_Opt_Matrix *A,
     const LAGraph_CFL_Opt_Matrix *B
 ) {
+    if (opt_mask | CFL_OPT_FORMAT) {
+        return LAGraph_CFL_Opt_rsub_format(C, op, A, B);
+    }
     if (opt_mask | CFL_OPT_EMPTY) {
         return LAGraph_CFL_Opt_rsub_empty(C, op, A, B);
     }
@@ -186,3 +270,20 @@ GrB_Info LAGraph_CFL_Opt_rsub_empty(
 
     return GrB_eWiseAdd(C->base, GrB_NULL, GrB_NULL, GrB_MINUS_BOOL, A->base, B->base, GrB_NULL);
 }
+
+GrB_Info LAGraph_CFL_Opt_rsub_format(
+    LAGraph_CFL_Opt_Matrix *C,
+    const GrB_BinaryOp op,
+    const LAGraph_CFL_Opt_Matrix *A,
+    const LAGraph_CFL_Opt_Matrix *B
+) {
+    if (A->format == CFL_FORMAT_ROW || A->format == CFL_FORMAT_COL) {
+        return GrB_eWiseAdd(C->base, GrB_NULL, GrB_NULL, GxB_ANY_BOOL, A->base, B->base, GrB_NULL);
+    }
+
+    GrB_eWiseAdd(C->base_row, GrB_NULL, GrB_NULL, GxB_ANY_BOOL, A->base_row, B->base, GrB_NULL);
+    GrB_eWiseAdd(C->base_col, GrB_NULL, GrB_NULL, GxB_ANY_BOOL, A->base_col, B->base, GrB_NULL);
+
+    return GrB_SUCCESS;
+}
+
