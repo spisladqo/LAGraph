@@ -1219,6 +1219,7 @@ static GrB_Info LAGraph_CFL_Opt_mxm_format(
     const GrB_BinaryOp accum,
     const GrB_Semiring semiring,
     const bool swap_operands,
+    const int8_t opt_mask,
     LAGraph_CFL_Opt_Matrix *A,
     LAGraph_CFL_Opt_Matrix *B
 );
@@ -1241,6 +1242,7 @@ GrB_Info LAGraph_CFL_Opt_iadd_empty(
 GrB_Info LAGraph_CFL_Opt_iadd_format(
     LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
+    const int8_t opt_mask,
     const LAGraph_CFL_Opt_Matrix *A,
     const LAGraph_CFL_Opt_Matrix *B
 );
@@ -1263,6 +1265,7 @@ GrB_Info LAGraph_CFL_Opt_rsub_empty(
 GrB_Info LAGraph_CFL_Opt_rsub_format(
     LAGraph_CFL_Opt_Matrix *C,
     const GrB_BinaryOp op,
+    const int8_t opt_mask,
     const LAGraph_CFL_Opt_Matrix *A,
     const LAGraph_CFL_Opt_Matrix *B
 );
